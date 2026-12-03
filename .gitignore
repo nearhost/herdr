@@ -1,0 +1,6 @@
+.tmp/
+.DS_Store
+
+# Written by Herdr into every mod folder for editors; regenerated on each start.
+mods/*/gpui-kit.d.ts
+mods/*/jsconfig.json

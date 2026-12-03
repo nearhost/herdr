@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Nearhost",
+  "overlay": { "width": 380, "height": 640 },
+  "palette": [
+    {
+      "title": "Nearhost",
+      "command": "mod.open",
+      "args": { "name": "nearhost" },
+      "words": "proxy https dev servers projects nearhost"
+    }
+  ]
+}
