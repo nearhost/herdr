@@ -1,0 +1,19 @@
+scripts/demo-core.py
+  s_1ac225bcdb556d::t_6ad59b53394c38 1-184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "351256383fa0e8d625d4089eb784c39916883665",
+  "prompts": {},
+  "sessions": {
+    "s_1ac225bcdb556d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c703af87-8e73-436d-9606-df9db4365840",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edward Coleridge Smith <edcoleridgesmith@gmail.com>"
+    }
+  }
+}
