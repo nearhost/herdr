@@ -1,0 +1,118 @@
+# Nearhost
+
+A panel that shows what Nearhost is doing on this computer: the requests that wait for your
+answer, the proxy, each server's connection, each project's state and `.test` address, the
+documents agents opened and the latest events. Hovering a row offers its actions: start or stop
+a project, connect, reconnect or disconnect a server, open a document.
+
+![Nearhost](preview.png)
+
+## What you see
+
+Top to bottom, in one scrolling column on the theme's `chrome` background:
+
+- **Header** (its own block, 46px, only when the layout gives it one with `props.part = "top"`):
+  Nearhost's 16px logo (`icons/logo.svg`, full colour), "Nearhost" in 13px medium `foreground`,
+  and a 24px hide button on the right (`panel-left-close` icon, `dim`). On macOS with
+  `"titlebar": "none"` it starts after the window buttons (`traffic_lights[0] + 64` px).
+- **Waiting requests** (only when there are some): a card with a 1px `blocked` border, 9px
+  radius, `surface` background. A bell and "1 request waits for you" in 12px medium `blocked`,
+  then each request's sentence in 12.5px `foreground` with an **Answer** button (`solid`
+  background, external-link icon).
+- **Update** (only when the core found a newer release): a 30px `surface` row, an
+  arrow-up-circle in `accent`, "Nearhost 0.16.0 is available" in `muted` and "Update" in `accent`.
+- **Overview**: four 24px key-value rows, keys 64px wide in `dim`, values 12.5px: `proxy` (a
+  7px green dot, `https :443 · http :80`), `page` (the page's host in `accent`), `hosts` (dot,
+  "managed" or "not managed"), `core` (version · what started it · how long ago, in `muted`).
+- **Servers**: an 11.5px `dim` heading, then a 30px row each: state dot, server or monitor icon,
+  the name (13px; "this computer" for `local`), and for a server that isn't connected, why, in
+  12px `dim` (`blocked` for "auth failed").
+- **Projects**: a row each: state dot, name, the `.test` address (12px, `accent` when running,
+  else `dim`). A stopped or failing project shows Nearhost's message under it in 11.5px.
+- **Documents** (only when agents opened some): a row per served folder: file icon, the newest
+  document's file name, then "Claude Code · server · folder · N docs" in 11.5px `dim`.
+- **Recent**: up to 40 log lines, newest first, 11.5px: time (52px, `dim`), who (64px, `muted`),
+  message (`foreground`; `working` for warnings, `blocked` for errors).
+
+State dots are 7px circles: running or connected `ansi2` (green); starting, connecting or
+reconnecting `working`, pulsing; degraded `ansi3`; error or auth failed `blocked`; stopped or
+disconnected `dim`.
+
+When Nearhost isn't running, the column shows one card instead: a grey dot and "Nearhost isn't
+running", a line of help, and two buttons, **Start Nearhost** (`solid`) and **Open in a tab**
+(`raised`).
+
+## How it behaves
+
+- It reads Nearhost every 2 seconds while the window is visible, and not at all while it's
+  hidden. Changes show within 2 seconds.
+- A new waiting request posts a Herdr notification ("Nearhost needs you", the request's
+  sentence, level warning) and plays the `blocked` sound. Requests already waiting when Herdr
+  starts don't.
+- Hovering a server or project row shows its actions (24px icon buttons, `dim`, `hover`
+  background); they're invisible otherwise. While an action runs, its icon is a spinner.
+  Servers: connected ones get reconnect and disconnect, others get connect; `local` gets none.
+  Projects: running, starting or degraded ones get stop, others start; a running one also gets
+  open. Documents get open.
+- A failed action posts an error notification with Nearhost's message.
+- Clicking a project's address or the page opens it in the default browser (the page with its
+  sign-in key). **Answer** opens the request's page. **Update** opens a tab running
+  `nearhost update`. **Open in a tab** opens one running `nearhost`.
+- The header's hide button hides the layout node `sidebar`. Herdr's `sheet-tabs` then shows its
+  own Show sidebar button, which brings it back.
+- Opened from the palette (**Nearhost**, `mod.open`), it's a 380×640 overlay with the header
+  built in and a close button in place of the hide button.
+
+## Built from
+
+- `mods/nearhost/main.js`: one `View`. `props.part === "top"` draws only the header; otherwise
+  the panel. `props().overlay` set means it's an overlay: header plus panel, with close.
+- `mods/nearhost/api.js`: every call is `exec("curl", ["-sS", "--max-time", "5",
+  "--unix-socket", socket, "-X", method, "-w", "\n%{http_code}", …, "http://nearhost/<path>"])`.
+  The socket is `$XDG_CONFIG_HOME/nearhost/run/control.sock` when that variable is absolute
+  (read once with `exec("sh", ["-c", 'printf %s "$XDG_CONFIG_HOME"'])`), else
+  `~/.config/nearhost/run/control.sock`. curl exit 7 means Nearhost isn't running.
+- Nearhost API v1: `GET /v1/state` every tick; when its `seq` changed, `GET /v1/status`
+  (`approvals`, `update`, project URLs), `GET /v1/page` (once; the keyed page URL) and
+  `GET /v1/events?after=<last seq>` with `curl -N --max-time 0.5`, parsing each `data:` line as
+  an envelope (`event`, `shown`, `opened`, `approval` become log lines). Actions:
+  `POST /v1/projects/{name}/start|stop`, `POST /v1/servers/{name}/connect|reconnect|disconnect`,
+  `POST /v1/documents/{id}/open`, each with `Content-Type: application/json` and `{}`.
+- `herdr` functions: `exec`, `home`, `checking`, `window`, `layout`, `theme`, `props`, `run`
+  (`layout.hide`, `tab.new`), `notify`, `playSound`, `closeOverlay`. A `cx.timer.every(2000)`
+  poll; `cx.spawn` for every call.
+- `mod.json`: `"place": "none"`, a 380×640 `overlay`, and a palette entry "Nearhost" running
+  `mod.open {name: "nearhost"}`.
+- Art: `icons/*.svg`, 24×24 Lucide-style strokes at 1.5, tinted with `svg()`; `icons/logo.svg`,
+  Nearhost's favicon, drawn with `image()`.
+- Shipped art used: `mods/workspace-chrome/spinner.svg` for busy actions.
+
+## Watch out
+
+- Herdr mods can't open sockets or call `fetch` on a Unix socket, so curl it is. The event
+  stream never ends by itself: read it with a short `--max-time` and keep what arrived (curl
+  exits 28, which is fine).
+- Layout files whose names contain a space don't load; name a layout `Portrait-Nearhost`, not
+  `Portrait Nearhost`, and put the friendly name in its `title`.
+- Answering requests needs per-kind choices (a project's name, "Always allow"), so the panel
+  opens Nearhost's page for them instead of answering itself.
+- `/v1/state` has no local CA status (the terminal interface computes it), so the panel doesn't
+  show the CA.
+- Server events often repeat the server's name ("leto: connected"); the log strips it, since the
+  "who" column already shows it.
+- With `"place": "none"`, installing the mod adds nothing to any layout; a layout or the palette
+  shows it. Don't make it dock itself into a layout that's a symlink into a repo.
+- Not supported: Windows, and cores started with `--config` somewhere else.
+
+## Done when
+
+- `herdr-app check mods/nearhost` passes.
+- With Nearhost running, the panel lists the same servers and projects as `nearhost status`, and
+  the core row shows the version `nearhost status` prints.
+- Stopping a project from its row changes its dot to grey within 2 seconds, and `nearhost status`
+  agrees; starting it brings it back.
+- With Nearhost stopped (or `XDG_CONFIG_HOME` pointing at an empty folder), the panel shows
+  "Nearhost isn't running".
+- Against `scripts/demo-core.py`, the panel shows one waiting request, four servers (gpu-box
+  reconnecting), five projects (admin in error with its message) and one documents row.
+- The palette's **Nearhost** opens it as an overlay with a working close button.
