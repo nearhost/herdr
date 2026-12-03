@@ -1,0 +1,59 @@
+.editorconfig
+  s_1ac225bcdb556d::t_9ade4f72c9ad08 1-12
+.gitignore
+  s_1ac225bcdb556d::t_47e5cac46659ba 1-6
+LICENSE
+  s_1ac225bcdb556d::t_331e652f1dddf5 1-21
+install.sh
+  s_1ac225bcdb556d::t_670937751989d3 1-26
+mods/nearhost/icons/arrow-up-circle.svg
+  s_1ac225bcdb556d::t_d4efe1a0f11840 1
+mods/nearhost/icons/bell.svg
+  s_1ac225bcdb556d::t_4a0a49f4266f7e 1
+mods/nearhost/icons/external-link.svg
+  s_1ac225bcdb556d::t_347b364d819f28 1
+mods/nearhost/icons/file-text.svg
+  s_1ac225bcdb556d::t_c964e8878feb11 1
+mods/nearhost/icons/globe.svg
+  s_1ac225bcdb556d::t_3ce6189bfaa4e5 1
+mods/nearhost/icons/logo.svg
+  s_1ac225bcdb556d::t_adfe3fee3fd221 1-5
+mods/nearhost/icons/monitor.svg
+  s_1ac225bcdb556d::t_30c68bdfa99cfd 1
+mods/nearhost/icons/panel-left-close.svg
+  s_1ac225bcdb556d::t_a374a43726dbdb 1
+mods/nearhost/icons/play.svg
+  s_1ac225bcdb556d::t_b17ffc2233db43 1
+mods/nearhost/icons/plug.svg
+  s_1ac225bcdb556d::t_ee84f8441513a5 1
+mods/nearhost/icons/power.svg
+  s_1ac225bcdb556d::t_17df361fc8c1c5 1
+mods/nearhost/icons/rotate-cw.svg
+  s_1ac225bcdb556d::t_e0602295fc8061 1
+mods/nearhost/icons/server.svg
+  s_1ac225bcdb556d::t_4e4766c7922c40 1
+mods/nearhost/icons/square.svg
+  s_1ac225bcdb556d::t_c798f71a3e593d 1
+mods/nearhost/icons/unplug.svg
+  s_1ac225bcdb556d::t_b4d407f1cdd884 1
+mods/nearhost/icons/x.svg
+  s_1ac225bcdb556d::t_9d2a35d9f4b77e 1
+mods/nearhost/main.js
+  s_1ac225bcdb556d::t_f3a5143fe2c3b7 1-403
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3cc28f053defad73ccc8ccc4eb3e93fa7b77ff7b",
+  "prompts": {},
+  "sessions": {
+    "s_1ac225bcdb556d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c703af87-8e73-436d-9606-df9db4365840",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edward Coleridge Smith <edcoleridgesmith@gmail.com>"
+    }
+  }
+}
