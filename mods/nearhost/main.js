@@ -4,48 +4,65 @@
 // props.part: "top" draws the header row (title and a hide button, beside the window buttons on
 // macOS); anything else draws the panel. Opened as an overlay (the palette's Nearhost), it draws
 // both, with a close button.
+//
+// The panel follows Herdr's own sidebar (mods/sheet-side): an 8px list inset plus 8px inside
+// each row, so text starts 16px from the edge; 30px rows with a 7px radius, marks in a 12px column; 11.5px medium
+// headings with a dim count; 6px status dots; detail text right-aligned in dim.
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, closeOverlay, exec, layout, notify, playSound, props, run, theme, window } from "herdr";
 import { call, eventsAfter, findSocket, problemText } from "./api.js";
 
 const ICON = (name) => `mods/nearhost/icons/${name}.svg`;
+const SIDEBAR_ICON = "mods/workspace-chrome/sidebar.svg";
+const SPINNER = "mods/workspace-chrome/spinner.svg";
 const POLL_MS = 2000;
 const LOG_KEEP = 60;
+const LOG_SHOWN = 30;
 const REQUESTERS = { "claude-code": "Claude Code", codex: "Codex", opencode: "opencode", cursor: "Cursor" };
 
 const hms = (iso) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toTimeString().slice(0, 8);
+  return Number.isNaN(d.getTime()) ? "" : d.toTimeString().slice(0, 5);
 };
 const ago = (iso) => {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
   if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
 };
 const basename = (p) => p.split("/").filter(Boolean).pop() ?? p;
 const who = (r) => REQUESTERS[r] ?? r;
+const bare = (url) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+
+// Blends two #rrggbb colors, as Herdr's tab bar does; anything else falls back to `a`.
+function mix(a, b, weight) {
+  if (!/^#[0-9a-f]{6}/i.test(a ?? "") || !/^#[0-9a-f]{6}/i.test(b ?? "")) return a;
+  return "#" + [1, 3, 5].map((i) => {
+    const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16);
+    return Math.round(x + (y - x) * weight).toString(16).padStart(2, "0");
+  }).join("");
+}
 
 // A log line from one envelope, or null for those the log leaves out.
-function logLine(env) {
+function logLine(env, now) {
   switch (env.kind) {
     case "event": {
       const e = env.event;
       const name = e.Project || e.Server || "nearhost";
       // Server events often start with the server's name, which the log already shows.
       const text = e.Message.startsWith(`${name}: `) ? e.Message.slice(name.length + 2) : e.Message;
-      return { seq: env.seq, time: e.Time, who: name, text, level: e.Report?.level };
+      return { time: e.Time, who: name, text, level: e.Report?.level };
     }
     case "shown":
-      return { seq: env.seq, time: null, who: env.shown.origin, text: `${who(env.shown.requester)} opened ${env.shown.doc}` };
+      return { time: now, who: env.shown.origin, text: `${who(env.shown.requester)} opened ${env.shown.doc}` };
     case "opened": {
       const p = env.opened;
-      return { seq: env.seq, time: p.Opened, who: p.Origin, text: `${who(p.Requester)} opened ${p.Label || `port ${p.Remote}`} on :${p.Local}` };
+      return { time: p.Opened, who: p.Origin, text: `${who(p.Requester)} opened ${p.Label || `port ${p.Remote}`} on :${p.Local}` };
     }
     case "approval":
-      return { seq: env.seq, time: null, who: "nearhost", text: "A request waits for your answer", level: "warning" };
+      return { time: now, who: "nearhost", text: "A request is waiting for your answer", level: "warning" };
     default:
       return null;
   }
@@ -78,6 +95,8 @@ export default class Nearhost extends View {
       this.poll(cx);
     });
   }
+
+  // ---------------------------------------------------------------- data
 
   poll(cx) {
     if (this.polling || !this.socket) return;
@@ -113,17 +132,20 @@ export default class Nearhost extends View {
       this.page ? null : call(this.socket, "GET", "/v1/page"),
     ]);
     if (status.ok) this.status = status.body;
-    if (page?.ok) this.page = page.body?.url ?? page.body?.URL ?? null;
+    if (page?.ok) this.page = page.body?.url ?? null;
 
     // A core that restarted counts from 0 again.
     if (seq < this.seq) { this.seq = 0; this.log = []; }
     const envs = await eventsAfter(this.socket, this.seq);
+    // Envelopes without a time of their own are stamped when they arrive; the history read at
+    // start has no such time, so it shows none.
+    const now = this.started ? new Date().toISOString() : null;
     for (const env of envs) {
       if (env.seq <= this.seq) continue;
       this.seq = env.seq;
       if (env.kind === "reset" || env.kind === "config") this.page = null;
       if (env.kind === "approval" && this.started) this.announce(env);
-      const line = logLine(env);
+      const line = logLine(env, now);
       if (line) this.log.unshift(line);
     }
     this.log.length = Math.min(this.log.length, LOG_KEEP);
@@ -132,7 +154,7 @@ export default class Nearhost extends View {
 
   announce(env) {
     const a = (this.status?.approvals ?? []).find((x) => x.id === env.approval?.id);
-    notify({ title: "Nearhost needs you", body: a?.summary ?? "A request waits for your answer.", level: "warning" });
+    notify({ title: "Nearhost needs you", body: a?.summary ?? "A request is waiting for your answer.", level: "warning" });
     playSound("blocked");
   }
 
@@ -169,28 +191,49 @@ export default class Nearhost extends View {
     });
   }
 
-  // ---------------------------------------------------------------- pieces
+  // ---------------------------------------------------------------- building blocks
 
   stop = (_e, cx) => cx.stop_propagation();
 
-  iconButton(t, id, icon, label, action, { busy = false, tint } = {}) {
-    return h_flex().id(id).size(24).flex_none().items_center().justify_center().rounded(6)
-      .text_color(tint ?? t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+  setHover(id, on, cx) {
+    const next = on ? id : this.hover === id ? null : this.hover;
+    if (next !== this.hover) { this.hover = next; cx.notify(); }
+  }
+
+  // Herdr's square icon button: 26px, 7px radius, dim until hovered.
+  iconButton(t, id, icon, label, action, { busy = false, size = 24 } = {}) {
+    return h_flex().id(id).size(size).flex_none().items_center().justify_center().rounded(size === 26 ? 7 : 6)
+      .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
       .cursor_pointer().tooltip(label).accessibility_label(label)
       .on_mouse_down("left", this.stop)
       .on_click((_e, cx) => { cx.stop_propagation(); action(cx); })
-      .child(busy ? svg("mods/workspace-chrome/spinner.svg").size(13).spin(900) : svg(ICON(icon)).size(14));
+      .child(busy ? svg(SPINNER).size(13).spin(900) : svg(icon).size(size === 26 ? 15 : 14));
+  }
+
+  // A text button. Primary is Herdr's solid button; the other sits on `raised`.
+  button(t, id, label, action, { primary = false, icon = null } = {}) {
+    return h_flex().id(id).h(26).px(10).gap(6).flex_none().items_center().justify_center().rounded(6)
+      .text_size(12).font_medium()
+      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
+      .hover((s) => (primary ? s.opacity(0.9) : s.bg(t.selected)))
+      .cursor_pointer().accessibility_label(label)
+      .on_mouse_down("left", this.stop).on_click((_e, cx) => { cx.stop_propagation(); action(cx); })
+      .child(label)
+      .when(Boolean(icon), (el) => el.child(svg(ICON(icon)).size(12).opacity(0.7)));
   }
 
   dot(color, pulse = false) {
-    const d = div().size(7).flex_none().rounded_full().bg(color);
+    const d = div().size(6).flex_none().rounded(3).bg(color);
     return pulse ? d.loop("opacity", { from: 0.35, to: 1, period: 1200 }) : d;
   }
 
-  heading(t, title, extra) {
-    return h_flex().h(28).mt(10).px(12).items_center().justify_between()
+  // "Projects 5 · 1 failing", as Herdr heads its Agents list.
+  heading(t, title, count, note, noteColor) {
+    return h_flex().h(28).mt(10).flex_none().mx(8).px(8).gap(6).items_center()
       .text_size(11.5).font_medium().text_color(t.dim)
-      .child(title).when(Boolean(extra), (el) => el.child(extra));
+      .child(title)
+      .when(count !== undefined, (el) => el.child(div().opacity(0.8).child(String(count))))
+      .when(Boolean(note), (el) => el.child(div().text_color(noteColor ?? t.dim).child(note)));
   }
 
   stateColor(t, state) {
@@ -203,14 +246,41 @@ export default class Nearhost extends View {
     }
   }
 
-  // A row with actions that show on hover.
-  row(t, id, content, actions) {
-    const shown = this.hover === id;
-    return h_flex().id(id).min_h(30).px(8).mx(4).gap(8).items_center().rounded(7)
+  // One list row: a mark, a name, and detail on the right that gives way to actions on hover.
+  row(t, id, { mark, name, tail, tailColor, tooltip, onClick, actions = [], below = null }) {
+    const hovered = this.hover === id;
+    const showActions = actions.length > 0 && hovered;
+    const line = h_flex().h(30).gap(8).items_center()
+      .child(this.slot(mark))
+      .child(div().flex_none().max_w(160).truncate().text_size(13).text_color(t.foreground).child(name))
+      .child(div().flex_1().min_w(4))
+      .when(!showActions && Boolean(tail), (el) => el.child(div().flex_shrink(1).min_w(0).truncate()
+        .text_size(11.5).text_color(tailColor ?? t.dim).child(tail)))
+      .when(showActions, (el) => el.child(h_flex().flex_none().gap(2).children(actions)));
+    return v_flex().id(id).px(8).rounded(7).flex_none()
       .hover((s) => s.bg(t.hover))
-      .on_hover((h, cx) => { const next = h ? id : this.hover === id ? null : this.hover; if (next !== this.hover) { this.hover = next; cx.notify(); } })
-      .child(h_flex().flex_1().min_w(0).gap(8).items_center().children(content))
-      .when(actions.length > 0, (el) => el.child(h_flex().flex_none().gap(2).opacity(shown ? 1 : 0).children(actions)));
+      .on_hover((h, cx) => this.setHover(id, h, cx))
+      .when(Boolean(tooltip), (el) => el.tooltip(tooltip))
+      .when(Boolean(onClick), (el) => el.cursor_pointer().on_click(() => onClick()))
+      .child(line)
+      .when(Boolean(below), (el) => el.child(below));
+  }
+
+  // Dots and icons share one 12px column, so every name starts at the same place.
+  slot(mark) {
+    return h_flex().w(12).flex_none().items_center().justify_center().child(mark);
+  }
+
+  list(rows) {
+    return v_flex().px(8).flex_none().children(rows);
+  }
+
+  // A card in the list's inset: requests that wait, and the not-running notice.
+  card(t, tone) {
+    const urgent = tone === "urgent";
+    return v_flex().mx(8).p(12).gap(10).rounded(9).flex_none()
+      .bg(urgent ? mix(t.chrome, t.blocked, 0.08) : t.surface)
+      .border(1).border_color(urgent ? mix(t.chrome, t.blocked, 0.4) : t.border);
   }
 
   // ---------------------------------------------------------------- sections
@@ -219,80 +289,79 @@ export default class Nearhost extends View {
     const w = window();
     const lights = w?.platform === "macos" && w?.titlebar === "none" && !w?.fullscreen && !this.overlay;
     const lightsX = (layout()?.traffic_lights?.[0] ?? 12) + 64;
-    const hide = this.overlay
-      ? this.iconButton(t, "nh-close", "x", "Close", () => closeOverlay(this.overlay))
-      : this.iconButton(t, "nh-hide", "panel-left-close", "Hide Nearhost", () => run("layout.hide", { id: "sidebar" }));
-    return h_flex().size_full().pt(this.overlay ? 0 : 11).pl(lights ? lightsX : 12).pr(8).gap(8).items_center()
+    const button = this.overlay
+      ? this.iconButton(t, "nh-close", ICON("x"), "Close", () => closeOverlay(this.overlay), { size: 26 })
+      : this.iconButton(t, "nh-hide", SIDEBAR_ICON, "Hide Nearhost", () => run("layout.hide", { id: "sidebar" }), { size: 26 });
+    // pt(11): the row's middle meets the tab labels', as in Herdr's sidebar.
+    return h_flex().size_full().pt(this.overlay ? 0 : 11).pl(lights ? lightsX : 16).pr(8).gap(8).items_center()
       .child(image(ICON("logo")).size(16).rounded(4).flex_none())
       .child(div().flex_1().min_w(0).truncate().text_size(13).font_medium().text_color(t.foreground).child("Nearhost"))
-      .child(hide);
+      .child(button);
+  }
+
+  waiting(t) {
+    const approvals = this.status?.approvals ?? [];
+    if (approvals.length === 0) return null;
+    const title = approvals.length === 1 ? "Waiting for you" : `${approvals.length} waiting for you`;
+    return this.card(t, "urgent").mt(4)
+      .child(h_flex().gap(7).items_center().text_size(11.5).font_medium().text_color(t.blocked)
+        .child(svg(ICON("bell")).size(13)).child(title))
+      .children(approvals.map((a, i) => v_flex().id(`nh-ap-${i}`).gap(10)
+        .when(i > 0, (el) => el.pt(10).border_t(1).border_color(mix(t.chrome, t.blocked, 0.2)))
+        .child(div().text_size(12.5).line_height("18px").text_color(t.foreground).child(`${a.summary}.`))
+        .when(Boolean(a.url), (el) => el.child(h_flex()
+          .child(this.button(t, `nh-ap-go-${i}`, "Answer", () => this.open(a.url), { primary: true, icon: "external-link" }))))));
   }
 
   notRunning(t) {
-    return v_flex().m(12).p(14).gap(10).rounded(10).bg(t.surface).border(1).border_color(t.border)
+    return this.card(t).mt(4)
       .child(h_flex().gap(8).items_center().text_size(13).font_medium().text_color(t.foreground)
         .child(this.dot(t.dim)).child("Nearhost isn't running"))
       .child(div().text_size(12).line_height("18px").text_color(t.muted)
-        .child("Start it in the background, or run nearhost in a terminal to use its interface."))
+        .child("Start it in the background, or open its terminal interface in a new tab."))
       .child(h_flex().gap(8)
-        .child(this.button(t, "nh-start", "power", this.busy.core ? "Starting…" : "Start Nearhost", (cx) => this.startCore(cx), true))
-        .child(this.button(t, "nh-start-ui", "monitor", "Open in a tab", () => run("tab.new", { name: "nearhost", argv: ["nearhost"] }))));
-  }
-
-  button(t, id, icon, label, action, primary = false) {
-    return h_flex().id(id).h(28).px(10).gap(6).items_center().rounded(7).text_size(12.5)
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-      .hover((s) => s.opacity(0.88)).cursor_pointer()
-      .on_mouse_down("left", this.stop).on_click((_e, cx) => { cx.stop_propagation(); action(cx); })
-      .child(svg(ICON(icon)).size(13)).child(label);
-  }
-
-  banners(t) {
-    const out = [];
-    const approvals = this.status?.approvals ?? [];
-    if (approvals.length > 0) {
-      out.push(v_flex().mx(8).mt(8).p(10).gap(6).rounded(9).bg(t.surface).border(1).border_color(t.blocked)
-        .child(h_flex().gap(7).items_center().text_size(12).font_medium().text_color(t.blocked)
-          .child(svg(ICON("bell")).size(13)).child(approvals.length === 1 ? "1 request waits for you" : `${approvals.length} requests wait for you`))
-        .children(approvals.map((a, i) => h_flex().id(`nh-ap-${i}`).gap(8).items_start()
-          .child(div().flex_1().min_w(0).text_size(12.5).line_height("18px").text_color(t.foreground).child(`${a.summary}.`))
-          .when(Boolean(a.url), (el) => el.child(this.button(t, `nh-ap-go-${i}`, "external-link", "Answer", () => this.open(a.url), true))))));
-    }
-    const update = this.status?.update;
-    if (update) {
-      out.push(h_flex().id("nh-update").mx(8).mt(8).px(10).h(30).gap(7).items_center().rounded(8).bg(t.surface)
-        .text_size(12).text_color(t.muted).hover((s) => s.text_color(t.foreground)).cursor_pointer()
-        .tooltip("Run nearhost update in a new tab")
-        .on_click(() => run("tab.new", { name: "nearhost update", argv: ["nearhost", "update"] }))
-        .child(svg(ICON("arrow-up-circle")).size(13).text_color(t.accent))
-        .child(div().flex_1().min_w(0).truncate().child(`Nearhost ${update} is available`))
-        .child(div().text_color(t.accent).child("Update")));
-    }
-    if (this.error) {
-      out.push(div().mx(8).mt(8).p(10).rounded(8).bg(t.surface).text_size(12).text_color(t.blocked).child(this.error));
-    }
-    return out;
+        .child(this.button(t, "nh-start", this.busy.core ? "Starting…" : "Start Nearhost", (cx) => this.startCore(cx), { primary: true }))
+        .child(this.button(t, "nh-start-ui", "Open in a tab", () => run("tab.new", { name: "nearhost", argv: ["nearhost"] }))));
   }
 
   overview(t) {
     const s = this.state, info = s.info ?? {};
-    const kv = (k, v) => h_flex().min_h(24).px(12).gap(10).items_center().text_size(12.5)
-      .child(div().w(64).flex_none().text_color(t.dim).child(k))
-      .child(h_flex().flex_1().min_w(0).gap(6).items_center().text_color(t.foreground).children(v));
     const page = this.page ?? this.status?.page;
-    return v_flex().mt(6)
-      .child(kv("proxy", [this.dot(t.ansi2), div().truncate().child(`https :${s.httpsPort} · http :${s.httpPort}`)]))
-      .when(Boolean(page), (el) => el.child(kv("page", [
-        div().id("nh-page").min_w(0).truncate().text_color(t.accent).cursor_pointer()
-          .hover((h) => h.text_color(t.foreground)).tooltip("Open Nearhost's page")
-          .on_click(() => this.open(page)).child((this.status?.page || page).replace(/^https?:\/\//, "")),
-      ])))
-      .child(kv("hosts", [this.dot(s.noHosts ? t.dim : t.ansi2), div().truncate().child(s.noHosts ? "not managed" : "managed")]))
-      .child(kv("core", [div().truncate().text_color(t.muted).child(`${info.version ?? "?"} · ${info.startedBy ?? "?"} · ${ago(info.started)}`)]));
+    const update = this.status?.update;
+    const rows = [
+      this.row(t, "nh-proxy", {
+        mark: this.dot(t.ansi2), name: "Proxy", tail: `https :${s.httpsPort}  http :${s.httpPort}`,
+      }),
+      this.row(t, "nh-hosts", {
+        mark: this.dot(s.noHosts ? t.dim : t.ansi2), name: "Hosts file",
+        tail: s.noHosts ? "not managed" : "managed",
+      }),
+    ];
+    if (page) {
+      rows.push(this.row(t, "nh-page", {
+        mark: svg(ICON("globe")).size(12).flex_none().text_color(t.dim), name: "Page",
+        tail: bare(this.status?.page || page), tailColor: t.accent,
+        tooltip: "Open Nearhost's page", onClick: () => this.open(page),
+      }));
+    }
+    rows.push(update
+      ? this.row(t, "nh-update", {
+        mark: svg(ICON("arrow-up-circle")).size(12).flex_none().text_color(t.accent),
+        name: `Version ${info.version ?? "?"}`, tail: `${update} available`, tailColor: t.accent,
+        tooltip: "Run nearhost update in a new tab",
+        onClick: () => run("tab.new", { name: "nearhost update", argv: ["nearhost", "update"] }),
+      })
+      : this.row(t, "nh-version", {
+        mark: div(), name: `Version ${info.version ?? "?"}`,
+        tail: info.started ? `up ${ago(info.started)}` : "",
+      }));
+    return v_flex().flex_none().child(this.heading(t, "Nearhost")).child(this.list(rows));
   }
 
-  servers(t, cx) {
-    const servers = Object.entries(this.state.servers ?? {}).sort(([a], [b]) => (a === "local" ? -1 : b === "local" ? 1 : a.localeCompare(b)));
+  servers(t) {
+    const servers = Object.entries(this.state.servers ?? {})
+      .sort(([a], [b]) => (a === "local" ? -1 : b === "local" ? 1 : a.localeCompare(b)));
+    const offline = servers.filter(([, sv]) => (sv.status ?? sv.health?.Status) !== "connected").length;
     const rows = servers.map(([name, sv]) => {
       const st = sv.status ?? sv.health?.Status ?? "disconnected";
       const ok = st === "connected";
@@ -300,104 +369,120 @@ export default class Nearhost extends View {
       const busy = this.busy[`sv-${name}`];
       const path = (verb) => `/v1/servers/${encodeURIComponent(name)}/${verb}`;
       const actions = local ? [] : ok
-        ? [this.iconButton(t, `nh-sv-re-${name}`, "rotate-cw", "Reconnect", (cx) => this.act(cx, `sv-${name}`, "POST", path("reconnect")), { busy }),
-           this.iconButton(t, `nh-sv-off-${name}`, "unplug", "Disconnect", (cx) => this.act(cx, `sv-${name}`, "POST", path("disconnect")))]
-        : [this.iconButton(t, `nh-sv-on-${name}`, "plug", "Connect", (cx) => this.act(cx, `sv-${name}`, "POST", path("connect")), { busy })];
-      const detail = ok ? "" : sv.message || st;
-      return this.row(t, `nh-sv-${name}`, [
-        this.dot(this.stateColor(t, st), st === "connecting" || st === "reconnecting"),
-        svg(ICON(local ? "monitor" : "server")).size(13).flex_none().text_color(t.dim),
-        div().flex_none().text_size(13).text_color(t.foreground).child(local ? "this computer" : name),
-        div().flex_1().min_w(0).truncate().text_size(12).text_color(st === "auth failed" ? t.blocked : t.dim).child(detail),
-      ], actions);
+        ? [this.iconButton(t, `nh-sv-re-${name}`, ICON("rotate-cw"), "Reconnect", (cx) => this.act(cx, `sv-${name}`, "POST", path("reconnect")), { busy }),
+           this.iconButton(t, `nh-sv-off-${name}`, ICON("unplug"), "Disconnect", (cx) => this.act(cx, `sv-${name}`, "POST", path("disconnect")))]
+        : [this.iconButton(t, `nh-sv-on-${name}`, ICON("plug"), "Connect", (cx) => this.act(cx, `sv-${name}`, "POST", path("connect")), { busy })];
+      return this.row(t, `nh-sv-${name}`, {
+        mark: this.dot(this.stateColor(t, st), st === "connecting" || st === "reconnecting"),
+        name: local ? "This computer" : name,
+        tail: ok ? "" : st, tailColor: st === "auth failed" ? t.blocked : t.dim,
+        tooltip: ok ? null : sv.message || null,
+        actions,
+      });
     });
-    return v_flex().child(this.heading(t, "Servers")).children(rows);
+    return v_flex().flex_none()
+      .child(this.heading(t, "Servers", servers.length, offline ? `${offline} offline` : null, t.working))
+      .child(this.list(rows));
   }
 
   projects(t) {
     const projects = Object.entries(this.state.projects ?? {}).sort(([a], [b]) => a.localeCompare(b));
-    const config = this.status?.projects ?? [];
+    const urls = this.status?.projects ?? [];
+    const failing = projects.filter(([, p]) => p.State === "error").length;
     const rows = projects.map(([name, p]) => {
       const st = p.State ?? "stopped";
-      const url = config.find((c) => c.name === name)?.url || (p.Alias ? `https://${p.Alias}` : "");
-      const up = st === "running" || st === "starting" || st === "degraded";
+      const url = urls.find((c) => c.name === name)?.url || (p.Alias ? `https://${p.Alias}` : "");
+      const running = st === "running";
+      const up = running || st === "starting" || st === "degraded";
       const busy = this.busy[`pj-${name}`];
       const path = (verb) => `/v1/projects/${encodeURIComponent(name)}/${verb}`;
-      const actions = [
-        up ? this.iconButton(t, `nh-pj-stop-${name}`, "square", "Stop", (cx) => this.act(cx, `pj-${name}`, "POST", path("stop")), { busy })
-           : this.iconButton(t, `nh-pj-start-${name}`, "play", "Start", (cx) => this.act(cx, `pj-${name}`, "POST", path("start"), undefined, 120), { busy }),
-      ];
-      if (url && st === "running") actions.unshift(this.iconButton(t, `nh-pj-open-${name}`, "external-link", `Open ${url}`, () => this.open(url)));
-      const message = p.Waiting || p.Notice || p.Message;
-      return v_flex()
-        .child(this.row(t, `nh-pj-${name}`, [
-          this.dot(this.stateColor(t, st), st === "starting"),
-          div().flex_none().text_size(13).text_color(t.foreground).child(name),
-          div().id(`nh-pj-url-${name}`).flex_1().min_w(0).truncate().text_size(12)
-            .text_color(st === "running" ? t.accent : t.dim)
-            .when(Boolean(url) && st === "running", (el) => el.cursor_pointer().hover((h) => h.text_color(t.foreground))
-              .on_mouse_down("left", this.stop).on_click(() => this.open(url)))
-            .child(url.replace(/^https?:\/\//, "") || st),
-        ], actions))
-        .when(Boolean(message) && st !== "running", (el) => el.child(div().pl(35).pr(12).pb(4).text_size(11.5)
-          .line_height("16px").text_color(st === "error" ? t.blocked : t.dim).child(message)));
+      const actions = [];
+      if (url && running) actions.push(this.iconButton(t, `nh-pj-open-${name}`, ICON("external-link"), `Open ${bare(url)}`, () => this.open(url)));
+      actions.push(up
+        ? this.iconButton(t, `nh-pj-stop-${name}`, ICON("square"), "Stop", (cx) => this.act(cx, `pj-${name}`, "POST", path("stop")), { busy })
+        : this.iconButton(t, `nh-pj-start-${name}`, ICON("play"), "Start", (cx) => this.act(cx, `pj-${name}`, "POST", path("start"), undefined, 120), { busy }));
+      const message = !running && (p.Waiting || p.Notice || p.Message);
+      return this.row(t, `nh-pj-${name}`, {
+        mark: this.dot(this.stateColor(t, st), st === "starting"),
+        name,
+        tail: url ? bare(url) : st,
+        tailColor: running ? t.muted : t.dim,
+        tooltip: running && url ? `Open ${url}` : null,
+        onClick: running && url ? () => this.open(url) : null,
+        actions,
+        // Lined up under the name: the 12px mark column and the 8px gap.
+        below: message ? div().pl(20).pb(8).mt(-4).text_size(11.5).line_height("16px")
+          .text_color(st === "error" ? t.blocked : t.dim).child(message) : null,
+      });
     });
-    const empty = projects.length === 0
-      ? [div().px(12).py(4).text_size(12).text_color(t.dim).child("No projects yet. Run nearhost add . in a project folder.")]
-      : [];
-    return v_flex().child(this.heading(t, "Projects")).children(rows).children(empty);
+    const body = projects.length > 0 ? this.list(rows)
+      : div().mx(8).px(8).py(4).text_size(12).line_height("18px").text_color(t.dim)
+        .child("No projects yet. Run nearhost add . in a project's folder.");
+    return v_flex().flex_none()
+      .child(this.heading(t, "Projects", projects.length, failing ? `${failing} failing` : null, t.blocked))
+      .child(body);
   }
 
   documents(t) {
     const trees = (this.state.documents ?? []).filter((d) => !d.Hidden);
     if (trees.length === 0) return null;
     const rows = trees.map((d) => {
-      const latest = [...(d.Docs ?? [])].sort((a, b) => (a.Opened < b.Opened ? 1 : -1));
-      const doc = latest[0];
-      return this.row(t, `nh-doc-${d.ID}`, [
-        svg(ICON("file-text")).size(13).flex_none().text_color(t.dim),
-        v_flex().flex_1().min_w(0)
-          .child(div().truncate().text_size(12.5).text_color(t.foreground).child(doc ? basename(doc.Path) : basename(d.Root)))
+      const docs = [...(d.Docs ?? [])].sort((a, b) => (a.Opened < b.Opened ? 1 : -1));
+      const latest = docs[0];
+      const id = `nh-doc-${d.ID}`;
+      return h_flex().id(id).px(8).py(7).gap(8).items_start().rounded(7).flex_none()
+        .hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Open in the browser")
+        .on_click((_e, cx) => this.act(cx, `doc-${d.ID}`, "POST", `/v1/documents/${encodeURIComponent(d.ID)}/open`))
+        .child(div().pt(3).child(this.slot(svg(ICON("file-text")).size(12).text_color(t.dim))))
+        .child(v_flex().flex_1().min_w(0).gap(2)
+          .child(div().truncate().text_size(13).text_color(t.foreground).child(latest ? basename(latest.Path) : basename(d.Root)))
           .child(div().truncate().text_size(11.5).text_color(t.dim)
-            .child(`${who(d.Requester)} · ${d.Server} · ${basename(d.Root)}${latest.length > 1 ? ` · ${latest.length} docs` : ""}`)),
-      ], [this.iconButton(t, `nh-doc-open-${d.ID}`, "external-link", "Open in the browser",
-        (cx) => this.act(cx, `doc-${d.ID}`, "POST", `/v1/documents/${encodeURIComponent(d.ID)}/open`))]);
+            .child(`${who(d.Requester)} on ${d.Server}${docs.length > 1 ? `, ${docs.length} documents` : ""}`)));
     });
-    return v_flex().child(this.heading(t, "Documents")).children(rows);
+    return v_flex().flex_none().child(this.heading(t, "Documents", trees.length)).child(this.list(rows));
   }
 
   recent(t) {
-    const rows = this.log.slice(0, 40).map((l) => h_flex().px(12).min_h(20).gap(8).items_start().text_size(11.5).line_height("17px")
-      .child(div().w(52).flex_none().text_color(t.dim).child(l.time ? hms(l.time) : ""))
-      .child(div().w(64).flex_none().truncate().text_color(t.muted).child(l.who))
-      .child(div().flex_1().min_w(0).text_color(l.level === "error" ? t.blocked : l.level === "warning" ? t.working : t.foreground).child(l.text)));
-    return v_flex().pb(10).child(this.heading(t, "Recent"))
-      .children(rows.length ? rows : [div().px(12).text_size(12).text_color(t.dim).child("Nothing yet.")]);
+    const entries = this.log.slice(0, LOG_SHOWN).map((l, i) => v_flex().id(`nh-log-${i}`).px(8).py(5).gap(2).flex_none()
+      .child(h_flex().gap(6).items_center().text_size(11.5)
+        .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.muted).child(l.who))
+        .when(Boolean(l.time), (el) => el.child(div().flex_none().text_color(t.dim).child(hms(l.time)))))
+      .child(div().text_size(12).line_height("17px")
+        .text_color(l.level === "error" ? t.blocked : l.level === "warning" ? t.working : t.foreground)
+        .child(l.text)));
+    const body = entries.length > 0 ? this.list(entries)
+      : div().mx(8).px(8).py(4).text_size(12).text_color(t.dim).child("Nothing has happened yet.");
+    return v_flex().flex_none().pb(12).child(this.heading(t, "Recent")).child(body);
   }
 
-  body(t, cx) {
+  body(t) {
     if (!this.socket || (!this.state && !this.down && !this.error)) {
       return v_flex().size_full().items_center().justify_center().text_size(12).text_color(t.dim).child("Connecting to Nearhost…");
     }
     if (this.down) return v_flex().size_full().child(this.notRunning(t));
-    if (!this.state) return v_flex().size_full().children(this.banners(t));
+    const error = this.error
+      ? div().mx(8).mt(4).px(12).py(10).rounded(9).bg(t.surface).text_size(12).line_height("18px").text_color(t.blocked).child(this.error)
+      : null;
+    if (!this.state) return v_flex().size_full().when(Boolean(error), (el) => el.child(error));
+    const docs = this.documents(t);
     return v_flex().id("nh-scroll").size_full().min_h(0).overflow_y_scrollbar().mode("hover")
-      .children(this.banners(t))
+      .when(Boolean(error), (el) => el.child(error))
+      .when(Boolean(this.waiting(t)), (el) => el.child(this.waiting(t)))
       .child(this.overview(t))
-      .child(this.servers(t, cx))
+      .child(this.servers(t))
       .child(this.projects(t))
-      .when(Boolean(this.documents(t)), (el) => el.child(this.documents(t)))
+      .when(Boolean(docs), (el) => el.child(docs))
       .child(this.recent(t));
   }
 
-  render(cx) {
+  render() {
     const t = theme();
     if (this.part === "top") return this.header(t);
     if (this.overlay) {
       return v_flex().size_full().bg(t.chrome)
-        .child(div().h(40).flex_none().child(this.header(t)))
-        .child(div().flex_1().min_h(0).child(this.body(t, cx)));
+        .child(div().h(44).flex_none().child(this.header(t)))
+        .child(div().flex_1().min_h(0).child(this.body(t)));
     }
-    return v_flex().size_full().min_h(0).child(this.body(t, cx));
+    return v_flex().size_full().min_h(0).child(this.body(t));
   }
 }

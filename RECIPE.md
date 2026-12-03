@@ -9,37 +9,43 @@ a project, connect, reconnect or disconnect a server, open a document.
 
 ## What you see
 
-Top to bottom, in one scrolling column on the theme's `chrome` background:
+Top to bottom, in one scrolling column on the theme's `chrome` background. The list follows
+Herdr's own sidebar: an 8px inset plus 8px inside each row, so text starts 16px from the edge;
+30px rows with a 7px radius and a `hover` background; a 12px column for each row's dot or icon,
+then the name 8px after it (13px `foreground`), and detail right-aligned in 11.5px `dim`.
+Section headings are 28px, 11.5px medium `dim`, with the count after the title and a note in
+colour ("1 offline" in `working`, "1 failing" in `blocked`), and 10px above them.
 
 - **Header** (its own block, 46px, only when the layout gives it one with `props.part = "top"`):
-  Nearhost's 16px logo (`icons/logo.svg`, full colour), "Nearhost" in 13px medium `foreground`,
-  and a 24px hide button on the right (`panel-left-close` icon, `dim`). On macOS with
-  `"titlebar": "none"` it starts after the window buttons (`traffic_lights[0] + 64` px).
-- **Waiting requests** (only when there are some): a card with a 1px `blocked` border, 9px
-  radius, `surface` background. A bell and "1 request waits for you" in 12px medium `blocked`,
-  then each request's sentence in 12.5px `foreground` with an **Answer** button (`solid`
-  background, external-link icon).
-- **Update** (only when the core found a newer release): a 30px `surface` row, an
-  arrow-up-circle in `accent`, "Nearhost 0.16.0 is available" in `muted` and "Update" in `accent`.
-- **Overview**: four 24px key-value rows, keys 64px wide in `dim`, values 12.5px: `proxy` (a
-  7px green dot, `https :443 · http :80`), `page` (the page's host in `accent`), `hosts` (dot,
-  "managed" or "not managed"), `core` (version · what started it · how long ago, in `muted`).
-- **Servers**: an 11.5px `dim` heading, then a 30px row each: state dot, server or monitor icon,
-  the name (13px; "this computer" for `local`), and for a server that isn't connected, why, in
-  12px `dim` (`blocked` for "auth failed").
-- **Projects**: a row each: state dot, name, the `.test` address (12px, `accent` when running,
-  else `dim`). A stopped or failing project shows Nearhost's message under it in 11.5px.
+  Nearhost's 16px logo, "Nearhost" in 13px medium `foreground`, and a 26px hide button on the
+  right (Herdr's own `workspace-chrome/sidebar.svg`, `dim`). On macOS with `"titlebar": "none"`
+  it starts after the window buttons (`traffic_lights[0] + 64` px).
+- **Waiting for you** (only when there are requests): a card in the list's inset, 12px padding,
+  9px radius, background `chrome` mixed 8% towards `blocked`, a 1px border mixed 40%. A bell
+  and "Waiting for you" in 11.5px medium `blocked`; then each request's sentence in 12.5px
+  `foreground` (18px lines), and under it, left-aligned, a 26px **Answer** button (`solid`,
+  external-link icon). Several requests are split by a faint rule.
+- **Nearhost**: rows for Proxy (`https :443  http :80`), Hosts file (managed or not), Page (globe
+  icon, the page's host in `accent`) and Version (`up 1h`), or, when a newer release exists, the
+  version with "0.17.0 available" in `accent`.
+- **Servers**: a row each: state dot, the name ("This computer" for `local`), and for a server
+  that isn't connected, its state on the right (`blocked` for "auth failed").
+- **Projects**: a row each: state dot, name, the `.test` address on the right (`muted` when
+  running, else `dim`). A stopped or failing project shows Nearhost's message under the name
+  in 11.5px.
 - **Documents** (only when agents opened some): a row per served folder: file icon, the newest
-  document's file name, then "Claude Code · server · folder · N docs" in 11.5px `dim`.
-- **Recent**: up to 40 log lines, newest first, 11.5px: time (52px, `dim`), who (64px, `muted`),
-  message (`foreground`; `working` for warnings, `blocked` for errors).
+  document's file name, and under it "Claude Code on devbox, 2 documents" in 11.5px `dim`.
+- **Recent**: up to 30 entries, newest first: who (11.5px medium `muted`) with the time on the
+  right (`dim`, HH:MM), then the message in 12px (`foreground`; `working` for warnings,
+  `blocked` for errors).
 
-State dots are 7px circles: running or connected `ansi2` (green); starting, connecting or
-reconnecting `working`, pulsing; degraded `ansi3`; error or auth failed `blocked`; stopped or
-disconnected `dim`.
+State dots are 6px circles: running or connected `ansi2`; starting, connecting or reconnecting
+`working`, pulsing; degraded `ansi3`; error or auth failed `blocked`; stopped or disconnected
+`dim`.
 
-When Nearhost isn't running, the column shows one card instead: a grey dot and "Nearhost isn't
-running", a line of help, and two buttons, **Start Nearhost** (`solid`) and **Open in a tab**
+When Nearhost isn't running, the column shows one card instead (`surface`, 1px `border`, the
+same padding): a grey dot and "Nearhost isn't running" in 13px medium, a line of help in
+`muted`, and two left-aligned buttons, **Start Nearhost** (`solid`) and **Open in a tab**
 (`raised`).
 
 ## How it behaves
@@ -49,15 +55,15 @@ running", a line of help, and two buttons, **Start Nearhost** (`solid`) and **Op
 - A new waiting request posts a Herdr notification ("Nearhost needs you", the request's
   sentence, level warning) and plays the `blocked` sound. Requests already waiting when Herdr
   starts don't.
-- Hovering a server or project row shows its actions (24px icon buttons, `dim`, `hover`
-  background); they're invisible otherwise. While an action runs, its icon is a spinner.
+- Hovering a server or project row swaps its detail for its actions (24px icon buttons,
+  `dim`, `hover` background). While an action runs, its icon is a spinner.
   Servers: connected ones get reconnect and disconnect, others get connect; `local` gets none.
   Projects: running, starting or degraded ones get stop, others start; a running one also gets
   open. Documents get open.
 - A failed action posts an error notification with Nearhost's message.
-- Clicking a project's address or the page opens it in the default browser (the page with its
-  sign-in key). **Answer** opens the request's page. **Update** opens a tab running
-  `nearhost update`. **Open in a tab** opens one running `nearhost`.
+- Clicking a running project's row or the Page row opens it in the default browser (the page with its
+  sign-in key). **Answer** opens the request's page. The version row, when a release is available, opens a
+  tab running `nearhost update`. **Open in a tab** opens one running `nearhost`.
 - The header's hide button hides the layout node `sidebar`. Herdr's `sheet-tabs` then shows its
   own Show sidebar button, which brings it back.
 - Opened from the palette (**Nearhost**, `mod.open`), it's a 380×640 overlay with the header
@@ -85,7 +91,8 @@ running", a line of help, and two buttons, **Start Nearhost** (`solid`) and **Op
   `mod.open {name: "nearhost"}`.
 - Art: `icons/*.svg`, 24×24 Lucide-style strokes at 1.5, tinted with `svg()`; `icons/logo.svg`,
   Nearhost's favicon, drawn with `image()`.
-- Shipped art used: `mods/workspace-chrome/spinner.svg` for busy actions.
+- Shipped art used: `mods/workspace-chrome/spinner.svg` for busy actions and
+  `mods/workspace-chrome/sidebar.svg` for the hide button.
 
 ## Watch out
 
@@ -108,7 +115,7 @@ running", a line of help, and two buttons, **Start Nearhost** (`solid`) and **Op
 
 - `herdr-app check mods/nearhost` passes.
 - With Nearhost running, the panel lists the same servers and projects as `nearhost status`, and
-  the core row shows the version `nearhost status` prints.
+  the Version row shows the version `nearhost status` prints.
 - Stopping a project from its row changes its dot to grey within 2 seconds, and `nearhost status`
   agrees; starting it brings it back.
 - With Nearhost stopped (or `XDG_CONFIG_HOME` pointing at an empty folder), the panel shows

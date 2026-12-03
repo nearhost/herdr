@@ -23,7 +23,7 @@ what happened lately, and you can start, stop, reconnect and open things from th
 | | |
 | --- | --- |
 | **Requests waiting for you** | When an agent asks Nearhost for a passthrough, a document or a new project, a card at the top says what it asks, and **Answer** opens Nearhost's page to reply. Herdr also shows a notification and plays its attention sound. |
-| **The core** | The proxy's ports, the page's address (click to open it already signed in), whether Nearhost manages `/etc/hosts`, and which version runs and since when. A newer release shows as a banner that runs `nearhost update` in a new tab. |
+| **The core** | The proxy's ports, the page's address (click to open it already signed in), whether Nearhost manages `/etc/hosts`, and which version runs and since when. When a newer release is out, the version row says so, and clicking it runs `nearhost update` in a new tab. |
 | **Servers** | Each server with its connection state. Hover a row to reconnect, connect or disconnect it. A server that isn't connected says why. |
 | **Projects** | Each project with its state and `.test` address. Click the address to open it, or hover the row to start or stop the project. A project in trouble shows Nearhost's message under it. |
 | **Documents** | The documents agents have opened through Nearhost, newest first, with who opened them and on which server. Hover a row to open it in the browser. |
