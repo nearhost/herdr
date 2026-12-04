@@ -1,0 +1,21 @@
+mods/nearhost/main.js
+  s_1ac225bcdb556d::t_0169c6e5418143 255
+README.md
+  s_1ac225bcdb556d::t_1575c7003b19b1 74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b89429027020ff875444258e08e34da581a20355",
+  "prompts": {},
+  "sessions": {
+    "s_1ac225bcdb556d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c703af87-8e73-436d-9606-df9db4365840",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Edward Coleridge Smith <edcoleridgesmith@gmail.com>"
+    }
+  }
+}
