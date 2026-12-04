@@ -252,7 +252,7 @@ export default class Nearhost extends View {
     const showActions = actions.length > 0 && hovered;
     const line = h_flex().h(30).gap(8).items_center()
       .child(this.slot(mark))
-      .child(div().flex_none().max_w(160).truncate().text_size(13).text_color(t.foreground).child(name))
+      .child(div().flex_shrink(1).min_w(0).truncate().text_size(13).text_color(t.foreground).child(name))
       .child(div().flex_1().min_w(4))
       .when(!showActions && Boolean(tail), (el) => el.child(div().flex_shrink(1).min_w(0).truncate()
         .text_size(11.5).text_color(tailColor ?? t.dim).child(tail)))

@@ -71,7 +71,7 @@ The mod doesn't add itself to your layout, so the first time you have a choice:
 
   ```json
   {
-    "id": "sidebar", "type": "column", "size": { "px": 340 }, "min": 240, "max": 560, "resizable": false,
+    "id": "sidebar", "type": "column", "size": { "px": 340 }, "min": 240, "max": 960, "resizable": false,
     "children": [
       { "id": "nearhost-top", "type": "block", "size": { "px": 46 }, "window_drag": true,
         "content": { "mod": "nearhost", "props": { "part": "top" } } },
