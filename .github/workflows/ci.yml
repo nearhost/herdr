@@ -1,0 +1,50 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  # The mod as Herdr loads it: the log's unit tests, then `herdr-app check` with the current
+  # Herdr app for Linux, downloaded and checksummed as Herdr's own installer does.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Test the mod's logic
+        run: if [ -d test ]; then node --test test/; fi
+      - name: Download Herdr
+        id: herdr
+        run: |
+          out=$(.github/scripts/herdr-app.sh "$RUNNER_TEMP/herdr")
+          printf '%s\n' "$out"
+          echo "app=$(printf '%s\n' "$out" | head -n1)" >> "$GITHUB_OUTPUT"
+      - name: Check the mod with Herdr
+        run: '"${{ steps.herdr.outputs.app }}" check mods/nearhost'
+  # The Go module that embeds the mod for the nearhost CLI.
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -p 4 ./...
+  # Shell scripts and workflows. actionlint runs through the Go proxy at a fixed version, so
+  # the checksum database vouches for it.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: shellcheck install.sh .github/scripts/*.sh
+      - run: sh .github/scripts/herdr-app_test.sh
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
