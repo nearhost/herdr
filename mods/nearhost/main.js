@@ -443,7 +443,7 @@ export default class Nearhost extends View {
       .children(LOG_FILTERS.map(([id, label]) => {
         const on = this.logFilter === id;
         return div().id(`nh-log-f-${id}`).px(8).py(2).rounded(5).text_size(11).cursor_pointer()
-          .bg(on ? t.raised : "transparent").text_color(on ? t.foreground : t.dim)
+          .when(on, (el) => el.bg(t.raised)).text_color(on ? t.foreground : t.dim)
           .hover((s) => s.text_color(t.foreground)).accessibility_label(`Show ${label.toLowerCase()}`)
           .on_click((_e, cx) => { this.logFilter = id; cx.notify(); })
           .child(label);
