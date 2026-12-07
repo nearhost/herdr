@@ -48,3 +48,9 @@ jobs:
       - run: shellcheck install.sh .github/scripts/*.sh
       - run: sh .github/scripts/herdr-app_test.sh
       - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+  # release-please's config, which only runs on main: the shape the release relies on.
+  release-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sh .github/scripts/release-config.sh
