@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Link the Nearhost mod into the Herdr app's mods folder, so a git pull updates it.
+# For developing the panel: link this clone into the Herdr app's mods folder, so Herdr reloads
+# it as you save. To use the panel, run `nearhost herdr install` instead.
 # An existing real folder is kept as nearhost.pre-link-<time>.
 set -euo pipefail
 
@@ -24,3 +25,4 @@ echo "linked $dest -> $repo/mods/nearhost"
 if command -v herdr-app >/dev/null 2>&1; then
   herdr-app check "$dest"
 fi
+echo "nearhost herdr install leaves this link alone; remove it to go back to the panel Nearhost ships."

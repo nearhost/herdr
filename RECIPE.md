@@ -2,14 +2,15 @@
 
 A panel that shows what Nearhost is doing on this computer: the requests that wait for your
 answer, the proxy, each server's connection, each project's state and `.test` address, the
-documents agents opened and the latest events. Hovering a row offers its actions: start or stop
+documents agents opened, and a log of the latest events docked at the bottom like a terminal. Hovering a row offers its actions: start or stop
 a project, connect, reconnect or disconnect a server, open a document.
 
 ![Nearhost](preview.png)
 
 ## What you see
 
-Top to bottom, in one scrolling column on the theme's `chrome` background. The list follows
+Top to bottom on the theme's `chrome` background: a scrolling column of lists, then the log,
+docked under it. The list follows
 Herdr's own sidebar: an 8px inset plus 8px inside each row, so text starts 16px from the edge;
 30px rows with a 7px radius and a `hover` background; a 12px column for each row's dot or icon,
 then the name 8px after it (13px `foreground`), and detail right-aligned in 11.5px `dim`.
@@ -17,7 +18,7 @@ Section headings are 28px, 11.5px medium `dim`, with the count after the title a
 colour ("1 offline" in `working`, "1 failing" in `blocked`), and 10px above them.
 
 - **Header** (its own block, 46px, only when the layout gives it one with `props.part = "top"`):
-  Nearhost's 16px logo, "Nearhost" in 13px medium `foreground`, and a 26px hide button on the
+  Nearhost's 16px logo (the magenta prompt mark), "Nearhost" in 13px medium `foreground`, and a 26px hide button on the
   right (Herdr's own `workspace-chrome/sidebar.svg`, `dim`). On macOS with `"titlebar": "none"`
   it starts after the window buttons (`traffic_lights[0] + 64` px).
 - **Waiting for you** (only when there are requests): a card in the list's inset, 12px padding,
@@ -35,9 +36,16 @@ colour ("1 offline" in `working`, "1 failing" in `blocked`), and 10px above them
   in 11.5px.
 - **Documents** (only when agents opened some): a row per served folder: file icon, the newest
   document's file name, and under it "Claude Code on devbox, 2 documents" in 11.5px `dim`.
-- **Recent**: up to 30 entries, newest first: who (11.5px medium `muted`) with the time on the
-  right (`dim`, HH:MM), then the message in 12px (`foreground`; `working` for warnings,
-  `blocked` for errors).
+- **Log** (docked at the bottom, outside the scrolling column): a block on `chrome` mixed towards black (25% on
+  dark themes, 3.5% on light ones), with a 1px `border` rule above it. A 30px header: "Log" in 11.5px medium `dim`,
+  then "2 warnings" in `working` and "1 error" in `blocked` (each only when non-zero), and a
+  chevron on the right. Closed, it shows the five newest lines: one event each in the terminal
+  font (`settings().font`, else JetBrains Mono) at 11px on 17px lines: `HH:MM` in `dim`, the
+  source (server, project or "nearhost") cut to 62px, and the message, cut at the edge with an
+  ellipsis. Warnings colour the source and message `working`, errors `blocked`; otherwise the
+  source is `dim` and the message `foreground`. Opened, it takes half the panel's height, three
+  small filters sit under the header (All, Problems, Agents; the chosen one on `raised`), lines
+  wrap and the list scrolls. With no events, "Nothing has happened yet." in 12px `dim`.
 
 State dots are 6px circles: running or connected `ansi2`; starting, connecting or reconnecting
 `working`, pulsing; degraded `ansi3`; error or auth failed `blocked`; stopped or disconnected
@@ -61,6 +69,9 @@ same padding): a grey dot and "Nearhost isn't running" in 13px medium, a line of
   Projects: running, starting or degraded ones get stop, others start; a running one also gets
   open. Documents get open.
 - A failed action posts an error notification with Nearhost's message.
+- Clicking the log's header opens or closes it. Hovering a log line shows its whole text. The
+  log keeps the newest 60 lines; a core that stops or restarts (a new pid or start time, or its
+  `seq` going back) clears them.
 - Clicking a running project's row or the Page row opens it in the default browser (the page with its
   sign-in key). **Answer** opens the request's page. The version row, when a release is available, opens a
   tab running `nearhost update`. **Open in a tab** opens one running `nearhost`.
@@ -73,6 +84,10 @@ same padding): a grey dot and "Nearhost isn't running" in 13px medium, a line of
 
 - `mods/nearhost/main.js`: one `View`. `props.part === "top"` draws only the header; otherwise
   the panel. `props().overlay` set means it's an overlay: header plus panel, with close.
+- `mods/nearhost/log.js`: the log's logic with no Herdr imports, so `node --test test/` can
+  test it: `logLine(envelope, now)` gives `{time, who, text, level, kind}` or null; `counts`;
+  `filterLines(lines, "all" | "problems" | "agents")`. Problems are warnings and errors; agents
+  are the kinds `approval`, `shown` and `opened`.
 - `mods/nearhost/api.js`: every call is `exec("curl", ["-sS", "--max-time", "5",
   "--unix-socket", socket, "-X", method, "-w", "\n%{http_code}", …, "http://nearhost/<path>"])`.
   The socket is `$XDG_CONFIG_HOME/nearhost/run/control.sock` when that variable is absolute
@@ -84,7 +99,7 @@ same padding): a grey dot and "Nearhost isn't running" in 13px medium, a line of
   an envelope (`event`, `shown`, `opened`, `approval` become log lines). Actions:
   `POST /v1/projects/{name}/start|stop`, `POST /v1/servers/{name}/connect|reconnect|disconnect`,
   `POST /v1/documents/{id}/open`, each with `Content-Type: application/json` and `{}`.
-- `herdr` functions: `exec`, `home`, `checking`, `window`, `layout`, `theme`, `props`, `run`
+- `herdr` functions: `exec`, `home`, `checking`, `window`, `layout`, `theme`, `settings`, `props`, `run`
   (`layout.hide`, `tab.new`), `notify`, `playSound`, `closeOverlay`. A `cx.timer.every(2000)`
   poll; `cx.spawn` for every call.
 - `mod.json`: `"place": "none"`, a 380×640 `overlay`, and a palette entry "Nearhost" running
@@ -121,5 +136,6 @@ same padding): a grey dot and "Nearhost isn't running" in 13px medium, a line of
 - With Nearhost stopped (or `XDG_CONFIG_HOME` pointing at an empty folder), the panel shows
   "Nearhost isn't running".
 - Against `scripts/demo-core.py`, the panel shows one waiting request, four servers (gpu-box
-  reconnecting), five projects (admin in error with its message) and one documents row.
+  reconnecting), five projects (admin in error with its message), one documents row,
+  and the log with its warning and error counts.
 - The palette's **Nearhost** opens it as an overlay with a working close button.
