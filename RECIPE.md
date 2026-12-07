@@ -70,7 +70,8 @@ same padding): a grey dot and "Nearhost isn't running" in 13px medium, a line of
   open. Documents get open.
 - A failed action posts an error notification with Nearhost's message.
 - Clicking the log's header opens or closes it. Hovering a log line shows its whole text. The
-  log keeps the newest 60 lines; a core that restarts (its `seq` goes back) clears them.
+  log keeps the newest 60 lines; a core that stops or restarts (a new pid or start time, or its
+  `seq` going back) clears them.
 - Clicking a running project's row or the Page row opens it in the default browser (the page with its
   sign-in key). **Answer** opens the request's page. The version row, when a release is available, opens a
   tab running `nearhost update`. **Open in a tab** opens one running `nearhost`.
