@@ -5,63 +5,43 @@
 A panel for the [Herdr](https://herdr.dev) desktop app that shows what [Nearhost](https://nearhost.dev)
 is doing, beside your terminals and agents. You can see which projects are up at their `.test`
 address, which servers are connected, what your coding agents are waiting for you to answer and
-what happened lately, and you can start, stop, reconnect and open things from the panel.
+what just happened, and you can start, stop, reconnect and open things from the panel.
 
 <p align="center">
-  <img src="screenshots/portrait-dark.png" width="760" alt="Herdr with the Nearhost panel on the left: a request waiting for an answer, the proxy, servers, projects, documents and recent activity">
+  <img src="screenshots/portrait-dark.png" width="760" alt="Herdr with the Nearhost panel on the left: a request waiting for an answer, the proxy, servers, projects, documents, and the log docked at the bottom">
 </p>
 
 <p align="center">
+  <a href="https://github.com/nearhost/herdr/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/nearhost/herdr/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/nearhost/herdr/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/nearhost/herdr?color=FF70C8"></a>
   <img alt="Herdr 0.1.19 or later" src="https://img.shields.io/badge/herdr-0.1.19%2B-3b82f6">
-  <img alt="Nearhost API v1" src="https://img.shields.io/badge/nearhost%20api-v1-D6F26B">
   <img alt="macOS and Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555">
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-2ea44f">
 </p>
 
-## What it shows
-
-| | |
-| --- | --- |
-| **Requests waiting for you** | When an agent asks Nearhost for a passthrough, a document or a new project, a card at the top says what it asks, and **Answer** opens Nearhost's page to reply. Herdr also shows a notification and plays its attention sound. |
-| **The core** | The proxy's ports, the page's address (click to open it already signed in), whether Nearhost manages `/etc/hosts`, and which version runs and since when. When a newer release is out, the version row says so, and clicking it runs `nearhost update` in a new tab. |
-| **Servers** | Each server with its connection state. Hover a row to reconnect, connect or disconnect it. A server that isn't connected says why. |
-| **Projects** | Each project with its state and `.test` address. Click the address to open it, or hover the row to start or stop the project. A project in trouble shows Nearhost's message under it. |
-| **Documents** | The documents agents have opened through Nearhost, newest first, with who opened them and on which server. Hover a row to open it in the browser. |
-| **Recent** | The core's latest events, newest first: connections, state changes, warnings and errors. |
-
-When Nearhost isn't running, the panel says so and offers **Start Nearhost** (`nearhost -d`)
-or **Open in a tab** (the terminal interface).
-
-<p align="center">
-  <img src="screenshots/panel-dark.png" width="300" alt="The Nearhost panel in a dark theme">
-  &nbsp;&nbsp;
-  <img src="screenshots/panel-light.png" width="300" alt="The Nearhost panel in a light theme">
-</p>
-
-## Requirements
-
-- **Herdr** 0.1.19 or later (the desktop app, `herdr-app`).
-- **Nearhost** running on the same computer as Herdr, as `nearhost -d`, the login service or the
-  terminal interface. The panel talks to the core you'd reach with `nearhost status`.
-- **macOS or Linux** with `curl`. The panel reaches Nearhost's control API on its Unix socket
-  through `curl`, because Herdr mods can't open sockets themselves. Windows isn't supported yet.
-
 ## Install
 
+With [Nearhost](https://nearhost.dev) 0.18.0 or later and Herdr installed:
+
 ```sh
-git clone https://github.com/nearhost/herdr.git ~/Code/nearhost/herdr
-~/Code/nearhost/herdr/install.sh
+nearhost herdr install
 ```
 
-`install.sh` links `mods/nearhost` into Herdr's mods folder (`~/.config/herdr-app/mods`, or
-`$HERDR_APP_HOME/mods`), then runs `herdr-app check` on it. Because it's a link, `git pull`
-updates the mod, and Herdr reloads it straight away.
+That puts the panel into Herdr's mods folder, and Herdr loads it straight away. The panel comes
+inside Nearhost, so there's nothing to download, and it always matches the Nearhost it talks to.
+When `nearhost update` brings a newer panel, Nearhost updates the installed one the next time it
+starts.
 
-To install without the script, copy `mods/nearhost` into Herdr's `mods` folder.
+`nearhost herdr status` says which version is installed, and `nearhost herdr uninstall` removes
+it. If you've changed the panel's files yourself, Nearhost leaves them alone and says so; add
+`--force` to replace them.
+
+The panel is also listed at [herdr.dev/mods](https://herdr.dev/mods), where Herdr's agent can copy
+it in for you, but a copy made that way doesn't update.
 
 ## Show it
 
-The mod doesn't add itself to your layout, so the first time you have a choice:
+The panel doesn't add itself to your layout, so the first time you have a choice:
 
 - **As a window.** Open the command palette (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd>, or
   <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>P</kbd>) and run **Nearhost**. It floats over your terminals
@@ -86,49 +66,98 @@ The mod doesn't add itself to your layout, so the first time you have a choice:
   [herdr-portrait](https://github.com/edcs/herdr-portrait) has a complete layout,
   `Portrait-Nearhost`, built this way.
 
+## What it shows
+
+| | |
+| --- | --- |
+| **Requests waiting for you** | When an agent asks Nearhost for a passthrough, a document or a new project, a card at the top says what it asks, and **Answer** opens Nearhost's page to reply. Herdr also shows a notification and plays its attention sound. |
+| **The core** | The proxy's ports, the page's address (click to open it already signed in), whether Nearhost manages `/etc/hosts`, and which version runs and since when. When a newer release is out, the version row says so, and clicking it runs `nearhost update` in a new tab. |
+| **Servers** | Each server with its connection state. Hover a row to reconnect, connect or disconnect it. A server that isn't connected says why. |
+| **Projects** | Each project with its state and `.test` address. Click the address to open it, or hover the row to start or stop the project. A project in trouble shows Nearhost's message under it. |
+| **Documents** | The documents agents have opened through Nearhost, newest first, with who opened them and on which server. Hover a row to open it in the browser. |
+| **Log** | Docked at the bottom like a terminal: the five newest events, one per line, with warnings and errors in colour and counted in its header. Click the header to open it to half the panel, where lines wrap and you can show only problems or only what agents did. |
+
+When Nearhost isn't running, the panel says so and offers **Start Nearhost** (`nearhost -d`)
+or **Open in a tab** (the terminal interface).
+
+<p align="center">
+  <img src="screenshots/panel-dark.png" width="300" alt="The Nearhost panel in a dark theme">
+  &nbsp;&nbsp;
+  <img src="screenshots/panel-light.png" width="300" alt="The Nearhost panel in a light theme">
+</p>
+
+## Requirements
+
+- **Nearhost** 0.18.0 or later, running on the same computer as Herdr, as `nearhost -d`, the login
+  service or the terminal interface. The panel talks to the core you'd reach with
+  `nearhost status`.
+- **Herdr** 0.1.19 or later (the desktop app, `herdr-app`).
+- **macOS or Linux** with `curl`. The panel reaches Nearhost's control API on its Unix socket
+  through `curl`, because Herdr mods can't open sockets themselves. Windows isn't supported yet.
+
 ## How it works
 
-The mod reads `GET /v1/state` from Nearhost's control socket every two seconds while Herdr's
+The panel reads `GET /v1/state` from Nearhost's control socket every two seconds while Herdr's
 window is visible, and does nothing while it's hidden. When the state's `seq` moves on, it also
-reads `GET /v1/status` for the waiting requests and the envelopes after the last one it has from
-`GET /v1/events`, for the Recent list. Actions are the API's own `POST` routes, so they behave as
-they do in the terminal interface and the web app.
+reads `GET /v1/status` for the waiting requests, and the events after the last one it has from
+`GET /v1/events` for the log. Actions are the API's own `POST` routes, so they behave as they do
+in the terminal interface and the web app.
 
 The socket is `$XDG_CONFIG_HOME/nearhost/run/control.sock` when `XDG_CONFIG_HOME` is an absolute
 path, and `~/.config/nearhost/run/control.sock` otherwise. A core started with `--config`
 elsewhere isn't found.
 
-Requests waiting for an answer aren't answered in the panel. Each kind has its own choices (a
+Requests waiting for an answer aren't answered in the panel yet. Each kind has its own choices (a
 project's name, "Always allow" and the like), and Nearhost's page already asks them properly, so
 **Answer** opens it there.
 
-### What the mod can do
+### What the panel can do
 
 Herdr asks you to know this before you add a mod. This one:
 
 - **runs programs:** `curl` (to reach Nearhost's socket), `sh` (once, to read `XDG_CONFIG_HOME`),
-  `nearhost -d` when you press Start Nearhost, and `open` or `xdg-open` to open links;
+  `nearhost -d` when you press Start Nearhost, `nearhost update` when you click the version row,
+  and `open` or `xdg-open` to open links;
 - **reaches only Nearhost's local control socket**, never the network;
 - **reads no files** outside its own folder.
 
 ## Develop
 
+The panel is the folder `mods/nearhost`: plain JavaScript for Herdr's mod runtime, with the log's
+logic in `log.js` so Node can test it. The repository is also the Go module
+`github.com/nearhost/herdr`, which embeds that folder for `nearhost herdr install`.
+
+```sh
+node --test test/          # the log's logic
+go test -p 4 ./...         # the Go module: every tracked file of the panel is embedded
+herdr-app check mods/nearhost
+```
+
 `scripts/demo-core.py` is a stand-in Nearhost core with made-up servers, projects, a waiting
-request and some history. It's how the screenshots were taken, and it lets you work on the mod
+request and some history. The screenshots were taken with it, and it lets you work on the panel
 without touching your real setup:
 
 ```sh
+./install.sh              # link this clone into Herdr's mods folder
 scripts/demo-core.py .tmp/demo &
 XDG_CONFIG_HOME="$PWD/.tmp/demo" ~/Applications/Herdr.app/Contents/MacOS/Herdr
 ```
 
-Run `herdr-app check mods/nearhost` after every change. Herdr's guide to mods is
-`~/.config/herdr-app/AGENTS.md`, and the API is described in
-[`api/openapi.yaml`](https://github.com/nearhost/nearhost/blob/main/api/openapi.yaml) in the
-Nearhost repository.
+`install.sh` links the clone, so Herdr reloads the panel as you save. `nearhost herdr install`
+sees the link and leaves it alone; remove the link to go back to the panel Nearhost ships.
 
-`RECIPE.md` describes the mod for [herdr.dev/mods](https://herdr.dev/mods), which lists repos with
-the `herdr-mod` topic.
+Herdr's guide to mods is `~/.config/herdr-app/AGENTS.md`, and the API the panel reads is described
+in [`api/openapi.yaml`](https://github.com/nearhost/nearhost/blob/main/api/openapi.yaml) in the
+Nearhost repository. `RECIPE.md` describes the panel for [herdr.dev/mods](https://herdr.dev/mods),
+which lists repos with the `herdr-mod` topic.
+
+### Releases
+
+Pull requests are squash-merged with [conventional commit](https://www.conventionalcommits.org)
+titles. release-please keeps a release PR open on `main`; merging it tags `vX.Y.Z`, which is both
+the GitHub release and the Go module version. A change reaches people in three steps: a release
+here, then the Dependabot bump in `nearhost/nearhost` (retitled `feat:` or `fix:` when people will
+notice), then a Nearhost release.
 
 ## Licence
 
