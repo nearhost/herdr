@@ -12,7 +12,7 @@ import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, closeOverlay, exec, layout, notify, playSound, props, run, settings, theme, window } from "herdr";
 import { call, eventsAfter, findSocket, problemText } from "./api.js";
-import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, who } from "./log.js";
+import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted, who } from "./log.js";
 
 const ICON = (name) => `mods/nearhost/icons/${name}.svg`;
 const SIDEBAR_ICON = "mods/workspace-chrome/sidebar.svg";
@@ -94,14 +94,16 @@ export default class Nearhost extends View {
     if (!state.ok) {
       this.down = Boolean(state.down);
       this.error = state.down ? null : problemText(state);
-      if (state.down) { this.status = this.state = this.page = null; }
+      // The core that comes back is another one: its log starts again.
+      if (state.down) { this.status = this.state = this.page = null; this.seq = 0; this.log = []; }
       return;
     }
     const wasDown = this.down || !this.state;
     this.down = false;
     this.error = null;
     const seq = state.body?.seq ?? 0;
-    const changed = wasDown || !this.state || seq !== this.state.seq;
+    const again = restarted(this.state, state.body);
+    const changed = wasDown || again || !this.state || seq !== this.state.seq;
     this.state = state.body;
     if (!changed) return;
 
@@ -112,8 +114,8 @@ export default class Nearhost extends View {
     if (status.ok) this.status = status.body;
     if (page?.ok) this.page = page.body?.url ?? null;
 
-    // A core that restarted counts from 0 again.
-    if (seq < this.seq) { this.seq = 0; this.log = []; }
+    // A core that restarted counts from 0 again, and its log starts again.
+    if (again || seq < this.seq) { this.seq = 0; this.log = []; }
     const envs = await eventsAfter(this.socket, this.seq);
     // Envelopes without a time of their own are stamped when they arrive; the history read at
     // start has no such time, so it shows none.

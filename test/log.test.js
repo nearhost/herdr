@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { logLine, counts, filterLines, LOG_KEEP, TAIL_LINES } from "../mods/nearhost/log.js";
+import { logLine, counts, filterLines, restarted, LOG_KEEP, TAIL_LINES } from "../mods/nearhost/log.js";
 
 const event = (e) => ({ seq: 1, kind: "event", event: { Time: "2026-12-07T17:47:00Z", Project: "", Server: "", State: "", Message: "", ...e } });
 
@@ -73,4 +73,12 @@ test("all keeps everything", () => {
 test("the limits", () => {
   assert.equal(LOG_KEEP, 60);
   assert.equal(TAIL_LINES, 5);
+});
+
+test("a core that started again since the last state is a restart, whatever its seq", () => {
+  const before = { seq: 40, info: { pid: 10, started: "2026-12-07T16:16:00Z" } };
+  assert.equal(restarted(before, { seq: 41, info: { pid: 10, started: "2026-12-07T16:16:00Z" } }), false);
+  assert.equal(restarted(before, { seq: 90, info: { pid: 22, started: "2026-12-07T18:00:00Z" } }), true);
+  assert.equal(restarted(before, { seq: 3, info: { pid: 10, started: "2026-12-07T16:16:00Z" } }), true);
+  assert.equal(restarted(null, { seq: 3, info: { pid: 10, started: "2026-12-07T16:16:00Z" } }), false);
 });

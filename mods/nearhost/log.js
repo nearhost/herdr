@@ -56,3 +56,13 @@ export function filterLines(lines, filter) {
   if (filter === "agents") return lines.filter((l) => AGENT_KINDS.has(l.kind));
   return lines;
 }
+
+// Whether the core behind `next` is not the one behind `prev`: it started again (a new pid or
+// start time), or its seq went back. A core that restarts during a burst of events can be past
+// the old seq by the next poll, so the seq alone can't tell.
+export function restarted(prev, next) {
+  if (!prev) return false;
+  if ((next.seq ?? 0) < (prev.seq ?? 0)) return true;
+  const a = prev.info ?? {}, b = next.info ?? {};
+  return a.pid !== b.pid || a.started !== b.started;
+}
