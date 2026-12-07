@@ -10,16 +10,15 @@
 // headings with a dim count; 6px status dots; detail text right-aligned in dim.
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, closeOverlay, exec, layout, notify, playSound, props, run, theme, window } from "herdr";
+import { checking, closeOverlay, exec, layout, notify, playSound, props, run, settings, theme, window } from "herdr";
 import { call, eventsAfter, findSocket, problemText } from "./api.js";
+import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, who } from "./log.js";
 
 const ICON = (name) => `mods/nearhost/icons/${name}.svg`;
 const SIDEBAR_ICON = "mods/workspace-chrome/sidebar.svg";
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 const POLL_MS = 2000;
-const LOG_KEEP = 60;
-const LOG_SHOWN = 30;
-const REQUESTERS = { "claude-code": "Claude Code", codex: "Codex", opencode: "opencode", cursor: "Cursor" };
+const LOG_FILTERS = [["all", "All"], ["problems", "Problems"], ["agents", "Agents"]];
 
 const hms = (iso) => {
   const d = new Date(iso);
@@ -33,7 +32,7 @@ const ago = (iso) => {
   return `${Math.floor(s / 86400)}d`;
 };
 const basename = (p) => p.split("/").filter(Boolean).pop() ?? p;
-const who = (r) => REQUESTERS[r] ?? r;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const bare = (url) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 // Blends two #rrggbb colors, as Herdr's tab bar does; anything else falls back to `a`.
@@ -43,29 +42,6 @@ function mix(a, b, weight) {
     const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16);
     return Math.round(x + (y - x) * weight).toString(16).padStart(2, "0");
   }).join("");
-}
-
-// A log line from one envelope, or null for those the log leaves out.
-function logLine(env, now) {
-  switch (env.kind) {
-    case "event": {
-      const e = env.event;
-      const name = e.Project || e.Server || "nearhost";
-      // Server events often start with the server's name, which the log already shows.
-      const text = e.Message.startsWith(`${name}: `) ? e.Message.slice(name.length + 2) : e.Message;
-      return { time: e.Time, who: name, text, level: e.Report?.level };
-    }
-    case "shown":
-      return { time: now, who: env.shown.origin, text: `${who(env.shown.requester)} opened ${env.shown.doc}` };
-    case "opened": {
-      const p = env.opened;
-      return { time: p.Opened, who: p.Origin, text: `${who(p.Requester)} opened ${p.Label || `port ${p.Remote}`} on :${p.Local}` };
-    }
-    case "approval":
-      return { time: now, who: "nearhost", text: "A request is waiting for your answer", level: "warning" };
-    default:
-      return null;
-  }
 }
 
 export default class Nearhost extends View {
@@ -80,6 +56,8 @@ export default class Nearhost extends View {
     this.error = null;
     this.seq = 0;           // the last envelope read into the log
     this.log = [];
+    this.logOpen = false;   // the log's drawer
+    this.logFilter = "all";
     this.busy = {};         // actions under way, by key
     this.hover = null;
     this.polling = false;
@@ -442,17 +420,55 @@ export default class Nearhost extends View {
     return v_flex().flex_none().child(this.heading(t, "Documents", trees.length)).child(this.list(rows));
   }
 
-  recent(t) {
-    const entries = this.log.slice(0, LOG_SHOWN).map((l, i) => v_flex().id(`nh-log-${i}`).px(8).py(5).gap(2).flex_none()
-      .child(h_flex().gap(6).items_center().text_size(11.5)
-        .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.muted).child(l.who))
-        .when(Boolean(l.time), (el) => el.child(div().flex_none().text_color(t.dim).child(hms(l.time)))))
-      .child(div().text_size(12).line_height("17px")
-        .text_color(l.level === "error" ? t.blocked : l.level === "warning" ? t.working : t.foreground)
-        .child(l.text)));
-    const body = entries.length > 0 ? this.list(entries)
-      : div().mx(8).px(8).py(4).text_size(12).text_color(t.dim).child("Nothing has happened yet.");
-    return v_flex().flex_none().pb(12).child(this.heading(t, "Recent")).child(body);
+  // The log, docked at the bottom like a terminal: the newest lines, one event each, cut at the
+  // edge; its header opens a drawer where lines wrap and a filter picks problems or agents.
+  logDock(t) {
+    const open = this.logOpen;
+    const { warnings, errors } = counts(this.log);
+    const mono = (typeof settings()?.font === "string" && settings().font) || "JetBrains Mono";
+    const shown = open ? filterLines(this.log, this.logFilter) : this.log.slice(0, TAIL_LINES);
+    const toggle = (_e, cx) => { this.logOpen = !open; cx.notify(); };
+    const header = h_flex().id("nh-log-head").h(30).flex_none().pl(16).pr(12).gap(8).items_center()
+      .text_size(11.5).font_medium().text_color(t.dim).cursor_pointer()
+      .tooltip(open ? "Close the log" : "Open the log").accessibility_label(open ? "Close the log" : "Open the log")
+      .on_click(toggle)
+      .child("Log")
+      .when(warnings > 0, (el) => el.child(div().text_color(t.working).child(plural(warnings, "warning"))))
+      .when(errors > 0, (el) => el.child(div().text_color(t.blocked).child(plural(errors, "error"))))
+      .child(div().flex_1())
+      .child(svg(ICON(open ? "chevron-down" : "chevron-up")).size(12).flex_none());
+    const filters = h_flex().flex_none().pl(16).pr(12).pb(6).gap(4)
+      .children(LOG_FILTERS.map(([id, label]) => {
+        const on = this.logFilter === id;
+        return div().id(`nh-log-f-${id}`).px(8).py(2).rounded(5).text_size(11).cursor_pointer()
+          .bg(on ? t.raised : "transparent").text_color(on ? t.foreground : t.dim)
+          .hover((s) => s.text_color(t.foreground)).accessibility_label(`Show ${label.toLowerCase()}`)
+          .on_click((_e, cx) => { this.logFilter = id; cx.notify(); })
+          .child(label);
+      }));
+    const lines = shown.map((l, i) => {
+      const color = l.level === "error" ? t.blocked : l.level === "warning" ? t.working : null;
+      const time = l.time ? hms(l.time) : "";
+      return h_flex().id(`nh-log-${i}`).gap(8).items_start().flex_none().font_family(mono)
+        .tooltip([time, l.who, l.text].filter(Boolean).join("  "))
+        .child(div().w(34).flex_none().text_color(t.dim).child(time))
+        .child(div().w(62).flex_none().overflow_hidden().whitespace_nowrap().text_ellipsis().text_color(color ?? t.dim).child(l.who))
+        .child(open
+          ? div().flex_1().min_w(0).whitespace_normal().text_color(color ?? t.foreground).child(l.text)
+          : div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis().text_color(color ?? t.foreground).child(l.text));
+    });
+    const body = lines.length > 0
+      ? v_flex().gap(0).children(lines)
+      : div().text_size(12).text_color(t.dim).child(open && this.log.length > 0 ? "Nothing matches this filter." : "Nothing has happened yet.");
+    const rows = v_flex().id("nh-log-lines").pl(16).pr(12).pb(10).text_size(11).line_height("17px")
+      .when(open, (el) => el.flex_1().min_h(0).overflow_y_scrollbar())
+      .when(!open, (el) => el.h(TAIL_LINES * 17 + 10).overflow_hidden())
+      .child(body);
+    return v_flex().flex_none().bg(mix(t.chrome, "#000000", 0.25)).border_t(1).border_color(t.border)
+      .when(open, (el) => el.h_1_2())
+      .child(header)
+      .when(open, (el) => el.child(filters))
+      .child(rows);
   }
 
   body(t) {
@@ -465,14 +481,14 @@ export default class Nearhost extends View {
       : null;
     if (!this.state) return v_flex().size_full().when(Boolean(error), (el) => el.child(error));
     const docs = this.documents(t);
-    return v_flex().id("nh-scroll").size_full().min_h(0).overflow_y_scrollbar().mode("hover")
+    const lists = v_flex().id("nh-scroll").flex_1().min_h(0).pb(12).overflow_y_scrollbar().mode("hover")
       .when(Boolean(error), (el) => el.child(error))
       .when(Boolean(this.waiting(t)), (el) => el.child(this.waiting(t)))
       .child(this.overview(t))
       .child(this.servers(t))
       .child(this.projects(t))
-      .when(Boolean(docs), (el) => el.child(docs))
-      .child(this.recent(t));
+      .when(Boolean(docs), (el) => el.child(docs));
+    return v_flex().size_full().min_h(0).child(lists).child(this.logDock(t));
   }
 
   render() {

@@ -16,7 +16,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: Test the mod's logic
-        run: if [ -d test ]; then node --test test/; fi
+        run: node --test test/
       - name: Download Herdr
         id: herdr
         run: |
