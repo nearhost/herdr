@@ -35,6 +35,13 @@ const basename = (p) => p.split("/").filter(Boolean).pop() ?? p;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const bare = (url) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
+// Whether a #rrggbb color is light (relative luminance over 0.5); anything else counts as dark.
+function isLight(c) {
+  if (!/^#[0-9a-f]{6}/i.test(c ?? "")) return false;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5;
+}
+
 // Blends two #rrggbb colors, as Herdr's tab bar does; anything else falls back to `a`.
 function mix(a, b, weight) {
   if (!/^#[0-9a-f]{6}/i.test(a ?? "") || !/^#[0-9a-f]{6}/i.test(b ?? "")) return a;
@@ -466,7 +473,10 @@ export default class Nearhost extends View {
       .when(open, (el) => el.flex_1().min_h(0).overflow_y_scrollbar())
       .when(!open, (el) => el.h(TAIL_LINES * 17 + 10).overflow_hidden())
       .child(body);
-    return v_flex().flex_none().bg(mix(t.chrome, "#000000", 0.25)).border_t(1).border_color(t.border)
+    // A shade darker than the lists, like a terminal: a deep one on dark themes, a faint one on
+    // light themes, where a deep one reads as a grey slab.
+    const dock = mix(t.chrome, "#000000", isLight(t.chrome) ? 0.035 : 0.25);
+    return v_flex().flex_none().bg(dock).border_t(1).border_color(t.border)
       .when(open, (el) => el.h_1_2())
       .child(header)
       .when(open, (el) => el.child(filters))
