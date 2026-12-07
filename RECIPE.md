@@ -36,8 +36,8 @@ colour ("1 offline" in `working`, "1 failing" in `blocked`), and 10px above them
   in 11.5px.
 - **Documents** (only when agents opened some): a row per served folder: file icon, the newest
   document's file name, and under it "Claude Code on devbox, 2 documents" in 11.5px `dim`.
-- **Log** (docked at the bottom, outside the scrolling column): a block on `chrome` mixed 25%
-  towards black, with a 1px `border` rule above it. A 30px header: "Log" in 11.5px medium `dim`,
+- **Log** (docked at the bottom, outside the scrolling column): a block on `chrome` mixed towards black (25% on
+  dark themes, 3.5% on light ones), with a 1px `border` rule above it. A 30px header: "Log" in 11.5px medium `dim`,
   then "2 warnings" in `working` and "1 error" in `blocked` (each only when non-zero), and a
   chevron on the right. Closed, it shows the five newest lines: one event each in the terminal
   font (`settings().font`, else JetBrains Mono) at 11px on 17px lines: `HH:MM` in `dim`, the
