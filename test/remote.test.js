@@ -15,6 +15,9 @@ test("plain http and user info are refused", () => {
   assert.ok(parsePairInput("https://me@nearhost.lab.ecs.dev").error);
   assert.ok(parsePairInput("   ").error);
 });
+test("a malformed escape gives an error and doesn't throw", () => {
+  for (const t of ["https://h.dev/pair/K7%", "https://h.dev/pair/%E0%A4%A"]) assert.ok(parsePairInput(t).error);
+});
 test("the device name uses the short host name", () => assert.equal(defaultDeviceName("artemis.local"), "Herdr on artemis"));
 test("the remembered core wins while it answers", () => {
   assert.equal(chooseCore({ localUp: true, remote: {}, remoteUp: true, remembered: "remote" }), "remote");

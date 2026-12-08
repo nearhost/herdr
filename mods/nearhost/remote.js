@@ -17,7 +17,13 @@ export function parsePairInput(text) {
   if (u.protocol !== "https:") return { error: "The address must start with https://." };
   if (u.username || u.password) return { error: "The address can't contain a user name or password." };
   if (!u.hostname) return { error: "That doesn't look like an address." };
-  const m = decodeURIComponent(u.pathname).match(/^\/pair(?:\/(.*))?$/i);
+  let path;
+  try {
+    path = decodeURIComponent(u.pathname);
+  } catch {
+    return { error: "That doesn't look like an address." };
+  }
+  const m = path.match(/^\/pair(?:\/(.*))?$/i);
   const code = (m?.[1] ?? "").replace(/\s+/g, "").replace(/\/+$/, "").toUpperCase();
   return { origin: u.origin, code };
 }
