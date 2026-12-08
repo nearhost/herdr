@@ -1,0 +1,33 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parsePairInput, defaultDeviceName, chooseCore, onNetworkPage, documentPath, machineLabel } from "../mods/nearhost/remote.js";
+
+test("a pair link gives the origin and the code", () =>
+  assert.deepEqual(parsePairInput(" https://nearhost.lab.ecs.dev:6327/pair/k7m2qx9p/ "), { origin: "https://nearhost.lab.ecs.dev:6327", code: "K7M2QX9P" }));
+test("a page address gives no code", () =>
+  assert.deepEqual(parsePairInput("nearhost.lab.ecs.dev:6327"), { origin: "https://nearhost.lab.ecs.dev:6327", code: "" }));
+test("the pair page without a code gives no code", () =>
+  assert.deepEqual(parsePairInput("https://nearhost.lab.ecs.dev/pair"), { origin: "https://nearhost.lab.ecs.dev", code: "" }));
+test("spaces inside a code are removed", () =>
+  assert.deepEqual(parsePairInput("https://h.dev/pair/k7m2 qx9p"), { origin: "https://h.dev", code: "K7M2QX9P" }));
+test("plain http and user info are refused", () => {
+  assert.ok(parsePairInput("http://nearhost.lab.ecs.dev:6327").error);
+  assert.ok(parsePairInput("https://me@nearhost.lab.ecs.dev").error);
+  assert.ok(parsePairInput("   ").error);
+});
+test("the device name uses the short host name", () => assert.equal(defaultDeviceName("artemis.local"), "Herdr on artemis"));
+test("the remembered core wins while it answers", () => {
+  assert.equal(chooseCore({ localUp: true, remote: {}, remoteUp: true, remembered: "remote" }), "remote");
+  assert.equal(chooseCore({ localUp: true, remote: {}, remoteUp: false, remembered: "remote" }), "local");
+  assert.equal(chooseCore({ localUp: false, remote: {}, remoteUp: false, remembered: "local" }), "remote");
+  assert.equal(chooseCore({ localUp: false, remote: null, remoteUp: false, remembered: null }), null);
+  assert.equal(chooseCore({ localUp: true, remote: null, remoteUp: false, remembered: "remote" }), "local");
+});
+test("an approval on the local page moves to the network page", () =>
+  assert.equal(onNetworkPage("https://nearhost.lab.ecs.dev:6327", "https://nearhost.localhost:6327/approve/a1?x=1#y"),
+    "https://nearhost.lab.ecs.dev:6327/approve/a1?x=1#y"));
+test("a tree opens its newest document in the reader", () =>
+  assert.equal(documentPath({ ID: "t 1", Root: "/r", Docs: [{ Path: "a.md", Opened: "2026-12-01T00:00:00Z" }, { Path: "docs/b c.md", Opened: "2026-12-02T00:00:00Z" }] }),
+    "/documents/t%201/docs/b%20c.md"));
+test("a tree with no documents gives the home page", () => assert.equal(documentPath({ ID: "t", Root: "/r", Docs: [] }), "/"));
+test("labels", () => { assert.equal(machineLabel("macos"), "This Mac"); assert.equal(machineLabel("linux"), "This computer"); });
