@@ -25,7 +25,8 @@ export function curlFailure(code, stderr) {
 }
 // curl's arguments for a remote call. The token lives in the header file, never in an argument.
 export function curlArgs({ origin, headerFile }, method, path, { body, timeout = 5 } = {}) {
-  const args = ["-sS", "--max-time", String(timeout), "-H", `@${headerFile}`, "-X", method, "-w", "\n%{http_code}"];
+  const args = ["-sS", "--connect-timeout", "3", "--max-time", String(timeout), "-H", `@${headerFile}`,
+    "-X", method, "-w", "\n%{http_code}"];
   if (method !== "GET") args.push("-H", "Content-Type: application/json", "--data", JSON.stringify(body ?? {}));
   args.push(`${origin}/api${path}`);
   return args;

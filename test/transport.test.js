@@ -15,6 +15,11 @@ test("curl gets the header from a file", () => {
   assert.ok(args.includes("@/f"));
   assert.equal(args.at(-1), "https://h/api/v1/state");
 });
+test("curl gives up connecting after 3 s and on the whole call at its timeout", () => {
+  const args = curlArgs(cfg, "GET", "/v1/state", { timeout: 2 });
+  assert.equal(args[args.indexOf("--connect-timeout") + 1], "3");
+  assert.equal(args[args.indexOf("--max-time") + 1], "2");
+});
 test("a body is sent as JSON with POST", () => {
   const args = curlArgs(cfg, "POST", "/v1/sign-in", { body: { to: "u" } });
   assert.ok(args.includes('{"to":"u"}'));
