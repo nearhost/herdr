@@ -70,3 +70,23 @@ export function pairOutcome(status, body, failure, { origin, platform }) {
   const text = body && typeof body === "object" ? body.detail || body.title || body.error : body;
   return { ok: false, message: (typeof text === "string" && text) || `HTTP ${status}` };
 }
+
+// What the panel shows instead of a remote core's lists when a call fails, or null when the
+// failure has no view of its own (it shows as an error line, as for the local core).
+//   { kind: "down", title, detail } | { kind: "tls", title, link } | { kind: "revoked", title }
+export function remoteFailure(r, platform, origin) {
+  if (r.revoked) return { kind: "revoked", title: `${machineLabel(platform)} was removed from Nearhost on ${r.machine}.` };
+  if (r.tls) return { kind: "tls", title: `${machineLabel(platform)} doesn't trust Nearhost's certificate yet.`, link: CERT_DOCS };
+  if (r.down) return { kind: "down", title: `Can't reach Nearhost on ${r.machine}`, detail: origin };
+  return null;
+}
+
+export const forgetPath = (device) => `/v1/devices/${encodeURIComponent(device)}`;
+
+// What Forget tells the user once the pairing is gone here: nothing when the core removed the
+// device, or already had (404, or a 401 for a token it no longer takes); otherwise how to
+// remove it there too.
+export function forgetNotice(r, { device, machine }) {
+  if (r.ok || r.status === 404 || r.revoked) return null;
+  return `Removed here. Run nearhost devices revoke "${device}" on ${machine} too.`;
+}

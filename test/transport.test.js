@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classify, curlArgs, curlFailure, pairOutcome, tlsText, parseEvents } from "../mods/nearhost/wire.js";
+import { classify, curlArgs, curlFailure, pairOutcome, tlsText, parseEvents, remoteFailure, forgetPath, forgetNotice, CERT_DOCS } from "../mods/nearhost/wire.js";
 
 test("401 from a bearer call means revoked", () => assert.equal(classify(401, {}, null).revoked, true));
 test("a connection failure is down", () => assert.equal(classify(0, null, "ECONNREFUSED").down, true));
@@ -46,4 +46,30 @@ test("tls text names the machine and links the docs", () => {
 });
 test("events parse from data lines and skip noise", () => {
   assert.deepEqual(parseEvents('data: {"seq":3}\ndata: {}\ndata: {"se\n'), [{ seq: 3 }]);
+});
+
+test("a remote core that can't be reached names the machine and its address", () =>
+  assert.deepEqual(remoteFailure({ ok: false, down: true, machine: "leto" }, "macos", "https://n.lab.dev"),
+    { kind: "down", title: "Can't reach Nearhost on leto", detail: "https://n.lab.dev" }));
+test("a certificate failure links to the certificate docs", () =>
+  assert.deepEqual(remoteFailure({ ok: false, tls: true, machine: "leto" }, "linux", "https://n.lab.dev"),
+    { kind: "tls", title: "This computer doesn't trust Nearhost's certificate yet.", link: CERT_DOCS }));
+test("a revoked device says so and offers to pair again", () =>
+  assert.deepEqual(remoteFailure({ ok: false, revoked: true, machine: "leto" }, "macos", "https://n.lab.dev"),
+    { kind: "revoked", title: "This Mac was removed from Nearhost on leto." }));
+test("other failures and successes have no remote view", () => {
+  assert.equal(remoteFailure({ ok: false, status: 500, body: {} }, "macos", "https://n"), null);
+  assert.equal(remoteFailure({ ok: true, status: 200 }, "macos", "https://n"), null);
+});
+test("forgetting deletes the device by its escaped name", () =>
+  assert.equal(forgetPath("Herdr on artemis/x"), "/v1/devices/Herdr%20on%20artemis%2Fx"));
+test("forgetting tells the user to revoke only when the core didn't take it", () => {
+  const who = { device: "Herdr on artemis", machine: "leto" };
+  assert.equal(forgetNotice({ ok: true, status: 204 }, who), null);
+  assert.equal(forgetNotice({ ok: false, status: 404 }, who), null);
+  assert.equal(forgetNotice({ ok: false, status: 401, revoked: true }, who), null);
+  const text = 'Removed here. Run nearhost devices revoke "Herdr on artemis" on leto too.';
+  assert.equal(forgetNotice({ ok: false, down: true }, who), text);
+  assert.equal(forgetNotice({ ok: false, tls: true }, who), text);
+  assert.equal(forgetNotice({ ok: false, status: 500 }, who), text);
 });
