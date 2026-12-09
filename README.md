@@ -86,14 +86,48 @@ or **Open in a tab** (the terminal interface).
   <img src="screenshots/panel-light.png" width="300" alt="The Nearhost panel in a light theme">
 </p>
 
+## A core on another machine
+
+The panel can show a Nearhost core on a different machine, such as a server you reach
+over your network. Nearhost 0.19 or later has to run there (an older core gives "Nearhost on <host>
+needs version 0.19 or later.").
+
+1. On the other machine, [turn on networked mode](https://nearhost.dev/docs/other-devices/turn-it-on/).
+2. Run `nearhost pair` there. It prints a link.
+3. In the panel, open the **⋯** menu and choose **Connect to another machine…**. If Nearhost isn't
+   running here, the same form sits under "Nearhost isn't running". Paste the link and the code
+   fills in. Keep the suggested name ("Herdr on <short host name>") or change it, then
+   press **Pair**.
+
+With a local core and a paired one, the header shows **This Mac** (**This computer** on Linux)
+and the other machine's name, and the panel remembers your choice. If the core you chose doesn't answer,
+the panel uses the other. Opening a project, the page or a document from the remote view signs
+your browser in as the same device with a one-time link, so you don't pair twice.
+
+**What the panel keeps.** `~/.config/herdr-app/data/nearhost/remote.json` holds the core's address,
+this device's name, the machine's name and the token. `auth.header`, beside it, holds the same
+token for curl. Both files are readable only by you (0600), in a folder only you can open (0700).
+The token goes to curl from that file, never as an argument, and the panel never shows or logs it.
+
+**Certificates.** The panel trusts what the system trusts. A core that makes its own certificates (`certificates: ca`, the
+default) needs its CA trusted on this machine first. Until then the panel says "This Mac doesn't trust Nearhost's
+certificate yet." and links to [how to trust it](https://nearhost.dev/docs/other-devices/certificates/).
+
+**Removed or forgotten.** If you remove the device on the other machine, the panel says "This Mac
+was removed from Nearhost on <machine>." with **Pair again**. To leave on purpose, choose
+**Forget <machine>** in the **⋯** menu, which offers it while that machine's view is shown. It removes the device on that core and the saved files
+here, and the panel switches to this computer's core. If the core can't be reached, the panel
+tells you to run `nearhost devices revoke "<name>"` on it.
+
 ## Requirements
 
 - **Nearhost** 0.18.0 or later, running on the same computer as Herdr, as `nearhost -d`, the login
   service or the terminal interface. The panel talks to the core you'd reach with
-  `nearhost status`.
+  `nearhost status`. To show a core on another machine, that one needs 0.19 or later.
 - **Herdr** 0.1.19 or later (the desktop app, `herdr-app`).
 - **macOS or Linux** with `curl`. The panel reaches Nearhost's control API on its Unix socket
-  through `curl`, because Herdr mods can't open sockets themselves. Windows isn't supported yet.
+  through `curl`, because Herdr mods can't open sockets themselves. For a paired core it uses
+  `curl` over HTTPS. Windows isn't supported yet.
 
 ## How it works
 
@@ -102,6 +136,9 @@ window is visible, and does nothing while it's hidden. When the state's `seq` mo
 reads `GET /v1/status` for the waiting requests, and the events after the last one it has from
 `GET /v1/events` for the log. Actions are the API's own `POST` routes, so they behave as they do
 in the terminal interface and the web app.
+
+With a paired remote core, the same reads and actions go over HTTPS to its network API, with the
+device's token as a bearer header.
 
 The socket is `$XDG_CONFIG_HOME/nearhost/run/control.sock` when `XDG_CONFIG_HOME` is an absolute
 path, and `~/.config/nearhost/run/control.sock` otherwise. A core started with `--config`
@@ -115,11 +152,13 @@ project's name, "Always allow" and the like), and Nearhost's page already asks t
 
 Herdr asks you to know this before you add a mod. This one:
 
-- **runs programs:** `curl` (to reach Nearhost's socket), `sh` (once, to read `XDG_CONFIG_HOME`),
+- **runs programs:** `curl` (to reach Nearhost), `sh` (once, to read `XDG_CONFIG_HOME`),
   `nearhost -d` when you press Start Nearhost, `nearhost update` when you click the version row,
   and `open` or `xdg-open` to open links;
-- **reaches only Nearhost's local control socket**, never the network;
-- **reads no files** outside its own folder.
+- **reaches the network only for the Nearhost core you paired with**, over HTTPS, and otherwise
+  only Nearhost's local control socket;
+- **stores that core's token** in a file only you can read, and reads no other files outside its
+  own folder.
 
 ## Develop
 
