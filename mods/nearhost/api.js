@@ -1,6 +1,8 @@
 // Nearhost's control API: JSON over HTTP on a Unix socket that only this user can reach.
 // Herdr mods can't open sockets, so every call goes through curl.
-import { exec, home } from "herdr";
+import { exec, home, window } from "herdr";
+import { machineLabel } from "./remote.js";
+import { tlsText } from "./wire.js";
 
 const HOST = "http://nearhost";
 
@@ -60,8 +62,21 @@ export async function eventsAfter(socket, after) {
 
 // What a failed action says, for a toast.
 export function problemText(r) {
-  if (r.down) return "Nearhost isn't running.";
+  if (r.tls) return tlsText(window().platform);
+  if (r.revoked) return `${machineLabel(window().platform)} was removed from Nearhost on ${r.machine}.`;
+  if (r.down) return r.machine ? `Can't reach Nearhost on ${r.machine}.` : "Nearhost isn't running.";
   const b = r.body;
   if (b && typeof b === "object") return b.detail || b.title || b.error || `HTTP ${r.status}`;
   return r.error || (typeof b === "string" && b) || `HTTP ${r.status}`;
+}
+
+// The local core as the panel's core object: the same shape remoteCore gives.
+export function localCore(socket) {
+  return {
+    kind: "local",
+    label: machineLabel(window().platform),
+    call: (method, path, opts) => call(socket, method, path, opts),
+    eventsAfter: (after) => eventsAfter(socket, after),
+    signIn: async (url) => url,
+  };
 }
