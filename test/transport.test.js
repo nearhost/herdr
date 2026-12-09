@@ -8,12 +8,19 @@ test("a certificate failure is tls", () => assert.equal(classify(0, null, "certi
 test("2xx is ok with the body", () => assert.deepEqual(classify(200, { a: 1 }, null), { ok: true, status: 200, body: { a: 1 } }));
 test("other statuses keep status and body", () => assert.deepEqual(classify(500, { title: "x" }, null), { ok: false, status: 500, body: { title: "x" } }));
 
-const cfg = { origin: "https://h", token: "SECRET", headerFile: "/f" };
+const cfg = { origin: "https://h", headerFile: "/f" };
 test("curl gets the header from a file", () => {
+  for (const args of [curlArgs(cfg, "GET", "/v1/state"), curlArgs(cfg, "POST", "/v1/sign-in", { body: { to: "u" } })]) {
+    assert.ok(!args.some((a) => /Bearer/i.test(a)), "no argument carries the token");
+    assert.equal(args[args.indexOf("-H") + 1], "@/f");
+  }
   const args = curlArgs(cfg, "GET", "/v1/state");
-  assert.ok(!args.join(" ").includes("SECRET"));
-  assert.ok(args.includes("@/f"));
   assert.equal(args.at(-1), "https://h/api/v1/state");
+});
+test("curl gives up connecting after 3 s and on the whole call at its timeout", () => {
+  const args = curlArgs(cfg, "GET", "/v1/state", { timeout: 2 });
+  assert.equal(args[args.indexOf("--connect-timeout") + 1], "3");
+  assert.equal(args[args.indexOf("--max-time") + 1], "2");
 });
 test("a body is sent as JSON with POST", () => {
   const args = curlArgs(cfg, "POST", "/v1/sign-in", { body: { to: "u" } });
@@ -34,11 +41,14 @@ test("pair outcomes", () => {
   assert.match(pairOutcome(401, null, null, ctx).message, /needs version 0\.19/);
   assert.match(pairOutcome(400, { code: "pair.code-invalid" }, null, ctx).message, /wrong, used or expired/);
   assert.equal(pairOutcome(429, { code: "pair.too-many-tries", title: "Too many tries", detail: "Wait" }, null, ctx).message, "Too many tries");
-  assert.match(pairOutcome(0, null, "certificate: x", ctx).message, /^This Mac doesn't trust/);
+  assert.deepEqual(pairOutcome(0, null, "certificate: x", ctx),
+    { ok: false, message: "This Mac doesn't trust Nearhost's certificate yet.", link: CERT_DOCS });
   assert.equal(pairOutcome(0, null, "down: x", ctx).message, "Can't reach https://leto.dev:6327.");
   assert.deepEqual(pairOutcome(200, { token: "t", device: "d", machine: "leto" }, null, ctx),
     { ok: true, saved: { origin: ctx.origin, device: "d", machine: "leto", token: "t" } });
 });
+test("a paired device keeps the name it asked for when the core names none", () =>
+  assert.equal(pairOutcome(200, { token: "t" }, null, { ...ctx, name: "Herdr on artemis" }).saved.device, "Herdr on artemis"));
 test("tls text names the machine and links the docs", () => {
   assert.match(tlsText("macos"), /^This Mac doesn't trust Nearhost's certificate yet\./);
   assert.match(tlsText("linux"), /^This computer doesn't/);

@@ -1,16 +1,30 @@
 // The paired remote core: remote.json and, beside it, auth.header for curl. The token lives
 // in both, so the folder is made 0700 before either file is written and both are 0600.
-import { exec, home, writeTextFile } from "herdr";
+import { exec, home, readTextFile, writeTextFile } from "herdr";
 import { readFile } from "fs/promises";
 
 export const dataDir = () => `${home()}/.config/herdr-app/data/nearhost`;
 export const headerPath = () => `${dataDir()}/auth.header`;
 const savedPath = () => `${dataDir()}/remote.json`;
 
+// Runs a command and throws when it fails: exec resolves on a non-zero exit too.
+async function must(cmd, args) {
+  const r = await exec(cmd, args);
+  if (r.code !== 0) throw new Error(`${cmd} ${args.join(" ")}: ${(r.stderr ?? "").trim() || `exit ${r.code}`}`);
+}
+
 async function writePrivate(path, text) {
-  // Herdr's fs rejects a mode option, so the folder's 0700 covers the moment before chmod.
-  await writeTextFile(path, text, null);
-  await exec("chmod", ["600", path]);
+  // Herdr writes only over the contents it's shown (null: a new file), so a pairing made again
+  // passes what's there now. It rejects a mode option, and an atomic replace makes a new file
+  // with the umask's mode, so the folder's 0700 covers the moment before chmod.
+  await writeTextFile(path, text, await readTextFile(path));
+  try {
+    await must("chmod", ["600", path]);
+  } catch (e) {
+    // A file that holds the token and isn't 0600 doesn't stay.
+    await exec("rm", ["-f", path]).catch(() => {});
+    throw e;
+  }
 }
 
 export async function loadSaved() {
@@ -23,12 +37,18 @@ export async function loadSaved() {
 
 export async function save(saved) {
   const dir = dataDir();
-  await exec("mkdir", ["-m", "700", "-p", dir]);
-  await exec("chmod", ["700", dir]);
+  await must("mkdir", ["-m", "700", "-p", dir]);
+  await must("chmod", ["700", dir]);
   await writePrivate(headerPath(), `Authorization: Bearer ${saved.token}\n`);
-  await writePrivate(savedPath(), JSON.stringify({
-    origin: saved.origin, device: saved.device, machine: saved.machine, token: saved.token,
-  }));
+  try {
+    await writePrivate(savedPath(), JSON.stringify({
+      origin: saved.origin, device: saved.device, machine: saved.machine, token: saved.token,
+    }));
+  } catch (e) {
+    // Half a pairing is none: whatever was saved goes too.
+    await exec("rm", ["-f", savedPath(), headerPath()]).catch(() => {});
+    throw e;
+  }
 }
 
 export async function forget() {

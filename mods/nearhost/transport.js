@@ -5,8 +5,6 @@ import { exec, window } from "herdr";
 import { classify, curlArgs, curlFailure, pairOutcome, parseEvents } from "./wire.js";
 import { headerPath, save } from "./saved.js";
 
-export { classify };
-
 async function run(args, timeout) {
   try {
     return await exec("curl", args, { timeout: (timeout + 2) * 1000 });
@@ -43,10 +41,11 @@ export function remoteCore(saved) {
     origin: saved.origin,
     device: saved.device,
     call,
-    // As the local one: curl stops after a moment and keeps what arrived.
+    // As the local one: curl stops after a moment and keeps what arrived. The moment is longer
+    // than the local 0.5 s, since a slow link's TLS handshake would use that up.
     async eventsAfter(after) {
-      const r = await run(["-sN", "--max-time", "0.5", "-H", `@${cfg.headerFile}`,
-        `${cfg.origin}/api/v1/events?after=${after}`], 0.5);
+      const r = await run(["-sN", "--max-time", "1.5", "-H", `@${cfg.headerFile}`,
+        `${cfg.origin}/api/v1/events?after=${after}`], 1.5);
       return parseEvents(r.stdout ?? "");
     },
     // The link rewritten to open signed in, or the link itself when that fails.
@@ -64,7 +63,7 @@ export async function pairWith(origin, code, name) {
     "-H", "Content-Type: application/json", "--data", JSON.stringify({ code, name }),
     `${origin}/api/v1/devices/pair`];
   const r = await run(args, timeout);
-  const ctx = { origin, platform: window().platform };
+  const ctx = { origin, platform: window().platform, name };
   if (r.code !== 0) return pairOutcome(0, null, curlFailure(r.code, r.stderr), ctx);
   const { status, body } = split(r.stdout);
   const out = pairOutcome(status, body, null, ctx);

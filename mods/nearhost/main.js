@@ -84,10 +84,11 @@ export default class Nearhost extends View {
     this.busy = {};         // actions under way, by key
     this.hover = null;
     this.polling = false;
+    this.probing = false;   // the other core is being asked
     this.started = false;
     this.up = { local: null, remote: null };  // whether each core answered when last asked
     this.failure = null;    // the last failed GET /v1/state, for the remote core's views
-    this.form = { open: false, busy: false, error: null };  // the connect form
+    this.form = { open: false, busy: false, error: null, link: null };  // the connect form
     this.focusedField = null;
     this.hostname = "";
     this.told = null;       // what the header was last told, as JSON
@@ -132,13 +133,53 @@ export default class Nearhost extends View {
   // ---------------------------------------------------------------- data
 
   poll(cx) {
-    if (this.polling || !this.core) return;
+    if (!this.core) return;
+    this.ticks += 1;
+    // The other core is asked now and then too, so the header's switch shows once both answer.
+    // It's asked on its own, so a core that doesn't answer never holds up this one.
+    if (this.up[this.core.kind] === false || this.ticks % 3 === 0) this.probeOther(cx);
+    if (this.polling) return;
     this.polling = true;
+    const core = this.core;
     return cx.spawn(async (cx) => {
       try {
         await this.refresh();
       } finally {
         this.polling = false;
+        this.publish();
+        cx.notify();
+      }
+      // Gone down: ask the other core now rather than at the next tick. Switched while this
+      // was asked: read the new core now.
+      if (core === this.core && this.up[core.kind] === false) this.probeOther(cx);
+      else if (core !== this.core) this.poll(cx);
+    });
+  }
+
+  // Asks the core not shown whether it answers, and shows it when chooseCore says to.
+  probeOther(cx) {
+    const core = this.core;
+    const other = core?.kind === "local" ? this.cores.remote : this.cores.local;
+    if (this.probing || !other) return;
+    this.probing = true;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await other.call("GET", "/v1/state", { timeout: 2 });
+        // A pairing made or forgotten while this was asked: the answer is about a core that's gone.
+        if (this.cores[other.kind] !== other) return;
+        this.up[other.kind] = !r.down;
+        // A pick() while this was asked wins, and the core shown isn't left before it answers.
+        if (core !== this.core || this.up[core.kind] == null) return;
+        const kind = chooseCore({
+          localUp: Boolean(this.up.local), remote: Boolean(this.cores.remote),
+          remoteUp: Boolean(this.up.remote), remembered: this.remembered(),
+        });
+        if (kind && kind !== core.kind) {
+          this.setCore(other);
+          this.poll(cx);
+        }
+      } finally {
+        this.probing = false;
         this.publish();
         cx.notify();
       }
@@ -242,32 +283,13 @@ export default class Nearhost extends View {
   }
 
   async refresh() {
-    let core = this.core;
-    let state = await core.call("GET", "/v1/state");
+    const core = this.core;
+    const state = await core.call("GET", "/v1/state");
     // A pick() while this was asked wins.
     if (core !== this.core) return;
     // A core that answers with a message (a revoked device, a certificate we don't trust) still
     // answers: only "down" counts as not up.
     this.up[core.kind] = !state.down;
-    const other = core.kind === "local" ? this.cores.remote : this.cores.local;
-    const remembered = this.remembered();
-    this.ticks += 1;
-    // The other core is asked now and then too, so the header's switch shows once both answer.
-    if (other && (state.down || this.ticks % 3 === 0)) {
-      const otherState = await other.call("GET", "/v1/state");
-      if (core !== this.core) return;
-      this.up[other.kind] = !otherState.down;
-      const up = (r) => !r.down;
-      const local = core.kind === "local" ? state : otherState;
-      const remote = core.kind === "remote" ? state : otherState;
-      const kind = chooseCore({ localUp: up(local), remote: Boolean(this.cores.remote), remoteUp: up(remote), remembered });
-      if (kind && kind !== core.kind) {
-        this.setCore(other);
-        core = other;
-        state = otherState;
-      }
-    }
-    if (core !== this.core) return;
     if (!state.ok) {
       this.down = Boolean(state.down);
       this.error = state.down ? null : problemText(state);
@@ -373,7 +395,7 @@ export default class Nearhost extends View {
 
   openForm(address) {
     this.form.open = true;
-    this.form.error = null;
+    this.form.error = this.form.link = null;
     if (address) {
       this.addr.set_value(address);
       this.code.set_value("");
@@ -383,7 +405,7 @@ export default class Nearhost extends View {
 
   closeForm() {
     this.form.open = false;
-    this.form.error = null;
+    this.form.error = this.form.link = null;
   }
 
   pair(cx) {
@@ -392,6 +414,7 @@ export default class Nearhost extends View {
       address: this.addr.value(), code: this.code.value(), name: this.name.value(), hostname: this.hostname,
     });
     this.form.error = req.error ?? null;
+    this.form.link = null;
     if (req.error) { cx.notify(); return; }
     this.form.busy = true;
     cx.notify();
@@ -400,6 +423,7 @@ export default class Nearhost extends View {
       this.form.busy = false;
       if (!r.ok) {
         this.form.error = r.message;
+        this.form.link = r.link ?? null;
         cx.notify();
         return;
       }
@@ -661,7 +685,9 @@ export default class Nearhost extends View {
         .child(this.button(t, "nh-pair", busy ? "Pairing…" : "Pair", (cx) => this.pair(cx), { primary: true, busy }))
         .when(cancel, (el) => el.child(this.button(t, "nh-pair-cancel", "Cancel", (cx) => { this.closeForm(); cx.notify(); }))))
       .when(Boolean(this.form.error), (el) => el.child(div().text_size(12).line_height("18px")
-        .text_color(t.blocked).child(this.form.error)));
+        .text_color(t.blocked).child(this.form.error)))
+      .when(Boolean(this.form.link), (el) => el.child(h_flex()
+        .child(this.button(t, "nh-pair-tls-docs", "How to trust it", () => this.launch(this.form.link), { icon: "external-link" }))));
   }
 
   // A remote core that can't be read: can't be reached, not trusted, or this device removed.
