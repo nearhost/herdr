@@ -57,8 +57,8 @@ export const NEEDS_VERSION = (host) => `Nearhost on ${host} needs version 0.19 o
 
 // What a pair attempt came to: { ok: true, saved } or { ok: false, message, link? }, where link
 // is the certificate docs when TLS trust failed. `failure` is curlFailure's text when no HTTP
-// answer arrived.
-export function pairOutcome(status, body, failure, { origin, platform }) {
+// answer arrived; `name` is the name the device asked for, kept when the core names none.
+export function pairOutcome(status, body, failure, { origin, platform, name }) {
   const host = new URL(origin).host;
   if (failure) {
     if (classify(0, null, failure).tls) return { ok: false, message: trustText(platform), link: CERT_DOCS };
@@ -66,7 +66,7 @@ export function pairOutcome(status, body, failure, { origin, platform }) {
   }
   if (status === 404 || status === 401) return { ok: false, message: NEEDS_VERSION(host) };
   if (status >= 200 && status < 300 && typeof body?.token === "string") {
-    return { ok: true, saved: { origin, device: body.device, machine: body.machine ?? host, token: body.token } };
+    return { ok: true, saved: { origin, device: body.device ?? name, machine: body.machine ?? host, token: body.token } };
   }
   if (body?.code === "pair.code-invalid") {
     return { ok: false, message: "That code is wrong, used or expired. Run nearhost pair again." };

@@ -45,6 +45,8 @@ test("pair outcomes", () => {
   assert.deepEqual(pairOutcome(200, { token: "t", device: "d", machine: "leto" }, null, ctx),
     { ok: true, saved: { origin: ctx.origin, device: "d", machine: "leto", token: "t" } });
 });
+test("a paired device keeps the name it asked for when the core names none", () =>
+  assert.equal(pairOutcome(200, { token: "t" }, null, { ...ctx, name: "Herdr on artemis" }).saved.device, "Herdr on artemis"));
 test("tls text names the machine and links the docs", () => {
   assert.match(tlsText("macos"), /^This Mac doesn't trust Nearhost's certificate yet\./);
   assert.match(tlsText("linux"), /^This computer doesn't/);

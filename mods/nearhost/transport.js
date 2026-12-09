@@ -63,7 +63,7 @@ export async function pairWith(origin, code, name) {
     "-H", "Content-Type: application/json", "--data", JSON.stringify({ code, name }),
     `${origin}/api/v1/devices/pair`];
   const r = await run(args, timeout);
-  const ctx = { origin, platform: window().platform };
+  const ctx = { origin, platform: window().platform, name };
   if (r.code !== 0) return pairOutcome(0, null, curlFailure(r.code, r.stderr), ctx);
   const { status, body } = split(r.stdout);
   const out = pairOutcome(status, body, null, ctx);
