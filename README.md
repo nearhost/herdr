@@ -89,14 +89,14 @@ or **Open in a tab** (the terminal interface).
 ## A core on another machine
 
 The panel can show a Nearhost core on a different machine, such as a server you reach
-over your network. Nearhost 0.19 or later has to run there (an older core answers "needs version
-0.19 or later").
+over your network. Nearhost 0.19 or later has to run there (an older core gives "Nearhost on <host>
+needs version 0.19 or later.").
 
 1. On the other machine, [turn on networked mode](https://nearhost.dev/docs/other-devices/turn-it-on/).
 2. Run `nearhost pair` there. It prints a link.
 3. In the panel, open the **⋯** menu and choose **Connect to another machine…**. If Nearhost isn't
    running here, the same form sits under "Nearhost isn't running". Paste the link and the code
-   fills in. Keep the name ("Herdr on" and this computer's short host name) or change it, then
+   fills in. Keep the suggested name ("Herdr on <short host name>") or change it, then
    press **Pair**.
 
 With a local core and a paired one, the header shows **This Mac** (**This computer** on Linux)
@@ -109,15 +109,15 @@ this device's name, the machine's name and the token. `auth.header`, beside it, 
 token for curl. Both files are readable only by you (0600), in a folder only you can open (0700).
 The token goes to curl from that file, never as an argument, and the panel never shows or logs it.
 
-**Certificates.** The panel trusts what the system trusts. A core with `certificates: ca` needs
-its CA trusted on this machine first. Until then the panel says "This Mac doesn't trust Nearhost's
+**Certificates.** The panel trusts what the system trusts. A core that makes its own certificates (`certificates: ca`, the
+default) needs its CA trusted on this machine first. Until then the panel says "This Mac doesn't trust Nearhost's
 certificate yet." and links to [how to trust it](https://nearhost.dev/docs/other-devices/certificates/).
 
 **Removed or forgotten.** If you remove the device on the other machine, the panel says "This Mac
 was removed from Nearhost on <machine>." with **Pair again**. To leave on purpose, choose
-**Forget <machine>** in the **⋯** menu. It removes the device on that core and the saved files
-here. If the core can't be reached, the panel tells you to run `nearhost devices revoke "<name>"`
-on it.
+**Forget <machine>** in the **⋯** menu, which offers it while that machine's view is shown. It removes the device on that core and the saved files
+here, and the panel switches to this computer's core. If the core can't be reached, the panel
+tells you to run `nearhost devices revoke "<name>"` on it.
 
 ## Requirements
 
@@ -126,7 +126,8 @@ on it.
   `nearhost status`. To show a core on another machine, that one needs 0.19 or later.
 - **Herdr** 0.1.19 or later (the desktop app, `herdr-app`).
 - **macOS or Linux** with `curl`. The panel reaches Nearhost's control API on its Unix socket
-  through `curl`, because Herdr mods can't open sockets themselves. Windows isn't supported yet.
+  through `curl`, because Herdr mods can't open sockets themselves. For a paired core it uses
+  `curl` over HTTPS. Windows isn't supported yet.
 
 ## How it works
 
