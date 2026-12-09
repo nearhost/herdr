@@ -43,10 +43,11 @@ export function remoteCore(saved) {
     origin: saved.origin,
     device: saved.device,
     call,
-    // As the local one: curl stops after a moment and keeps what arrived.
+    // As the local one: curl stops after a moment and keeps what arrived. The moment is longer
+    // than the local 0.5 s, since a slow link's TLS handshake would use that up.
     async eventsAfter(after) {
-      const r = await run(["-sN", "--max-time", "0.5", "-H", `@${cfg.headerFile}`,
-        `${cfg.origin}/api/v1/events?after=${after}`], 0.5);
+      const r = await run(["-sN", "--max-time", "1.5", "-H", `@${cfg.headerFile}`,
+        `${cfg.origin}/api/v1/events?after=${after}`], 1.5);
       return parseEvents(r.stdout ?? "");
     },
     // The link rewritten to open signed in, or the link itself when that fails.
