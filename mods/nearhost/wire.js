@@ -12,15 +12,17 @@ export function classify(status, body, failure) {
   return { ok: status >= 200 && status < 300, status, body };
 }
 
-// What a failed curl run says, or null when it is some other failure. 6 resolve, 7 connect and
-// 28 timeout mean nothing answers; 35 and 60 (or a certificate complaint) mean TLS isn't trusted.
+// What a failed curl run says: "certificate: ..." when TLS trust failed (exit 60, 58, 59, 77, 82,
+// 83, or a certificate complaint), otherwise "down: ..." since nothing usable answered (resolve,
+// connect, timeout, or a reset or empty reply while the core restarts). Exit 35 alone is a
+// handshake dropped mid-restart, so it is down unless stderr names the certificate.
 export function curlFailure(code, stderr) {
   const err = String(stderr ?? "").trim();
-  if (code === 35 || code === 60 || /certificate/i.test(err)) return `certificate: ${err}`;
-  if (code === 6 || code === 7 || code === 28) return `down: ${err || `curl exited ${code}`}`;
-  return null;
+  if ([60, 58, 59, 77, 82, 83].includes(code) || /certificate|self[- ]signed|unable to get local issuer/i.test(err)) {
+    return `certificate: ${err}`;
+  }
+  return `down: ${err || `curl exited ${code}`}`;
 }
-
 // curl's arguments for a remote call. The token lives in the header file, never in an argument.
 export function curlArgs({ origin, headerFile }, method, path, { body, timeout = 5 } = {}) {
   const args = ["-sS", "--max-time", String(timeout), "-H", `@${headerFile}`, "-X", method, "-w", "\n%{http_code}"];
@@ -48,3 +50,23 @@ export const tlsText = (platform) =>
   `${machineLabel(platform)} doesn't trust Nearhost's certificate yet. See ${CERT_DOCS}`;
 
 export const NEEDS_VERSION = (host) => `Nearhost on ${host} needs version 0.19 or later.`;
+
+// What a pair attempt came to: { ok: true, saved } or { ok: false, message }. `failure` is
+// curlFailure's text when no HTTP answer arrived.
+export function pairOutcome(status, body, failure, { origin, platform }) {
+  const host = new URL(origin).host;
+  if (failure) {
+    return { ok: false, message: classify(0, null, failure).tls ? tlsText(platform) : `Can't reach ${origin}.` };
+  }
+  if (status === 404 || status === 401) return { ok: false, message: NEEDS_VERSION(host) };
+  if (status >= 200 && status < 300 && typeof body?.token === "string") {
+    return { ok: true, saved: { origin, device: body.device, machine: body.machine ?? host, token: body.token } };
+  }
+  if (body?.code === "pair.code-invalid") {
+    return { ok: false, message: "That code is wrong, used or expired. Run nearhost pair again." };
+  }
+  // Too many tries shows the problem's own title.
+  if (status === 429 && body?.title) return { ok: false, message: body.title };
+  const text = body && typeof body === "object" ? body.detail || body.title || body.error : body;
+  return { ok: false, message: (typeof text === "string" && text) || `HTTP ${status}` };
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classify, curlArgs, curlFailure, tlsText, parseEvents } from "../mods/nearhost/wire.js";
+import { classify, curlArgs, curlFailure, pairOutcome, tlsText, parseEvents } from "../mods/nearhost/wire.js";
 
 test("401 from a bearer call means revoked", () => assert.equal(classify(401, {}, null).revoked, true));
 test("a connection failure is down", () => assert.equal(classify(0, null, "ECONNREFUSED").down, true));
@@ -21,13 +21,23 @@ test("a body is sent as JSON with POST", () => {
   assert.ok(args.includes("POST"));
 });
 test("curl exit codes map to failures", () => {
-  assert.match(curlFailure(7, ""), /down/);
-  assert.match(curlFailure(28, ""), /down/);
-  assert.match(curlFailure(6, ""), /down/);
-  assert.match(curlFailure(35, ""), /certificate/);
-  assert.match(curlFailure(60, ""), /certificate/);
-  assert.match(curlFailure(1, "SSL certificate problem"), /certificate/);
-  assert.equal(curlFailure(1, "bad"), null);
+  for (const c of [6, 7, 28, 52, 56, 18, 16, 92, 55, 1]) assert.match(curlFailure(c, ""), /^down/, `exit ${c}`);
+  assert.match(curlFailure(35, "SSL connect error"), /^down/);
+  assert.match(curlFailure(35, "SSL certificate problem"), /^certificate/);
+  for (const c of [60, 58, 59, 77, 82, 83]) assert.match(curlFailure(c, ""), /^certificate/, `exit ${c}`);
+  assert.match(curlFailure(1, "self-signed certificate"), /^certificate/);
+  assert.match(curlFailure(1, "unable to get local issuer certificate"), /^certificate/);
+});
+const ctx = { origin: "https://leto.dev:6327", platform: "macos" };
+test("pair outcomes", () => {
+  assert.match(pairOutcome(404, null, null, ctx).message, /leto\.dev:6327 needs version 0\.19 or later/);
+  assert.match(pairOutcome(401, null, null, ctx).message, /needs version 0\.19/);
+  assert.match(pairOutcome(400, { code: "pair.code-invalid" }, null, ctx).message, /wrong, used or expired/);
+  assert.equal(pairOutcome(429, { code: "pair.too-many-tries", title: "Too many tries", detail: "Wait" }, null, ctx).message, "Too many tries");
+  assert.match(pairOutcome(0, null, "certificate: x", ctx).message, /^This Mac doesn't trust/);
+  assert.equal(pairOutcome(0, null, "down: x", ctx).message, "Can't reach https://leto.dev:6327.");
+  assert.deepEqual(pairOutcome(200, { token: "t", device: "d", machine: "leto" }, null, ctx),
+    { ok: true, saved: { origin: ctx.origin, device: "d", machine: "leto", token: "t" } });
 });
 test("tls text names the machine and links the docs", () => {
   assert.match(tlsText("macos"), /^This Mac doesn't trust Nearhost's certificate yet\./);
