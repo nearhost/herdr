@@ -1,0 +1,65 @@
+// The remote core's logic, kept apart from the view so Node can test it: it imports nothing from Herdr.
+
+// The origin and pairing code in what the user pasted: a pair link (…/pair/K7M2QX9P), a page
+// address, or a bare host[:port]. The code is upper case with spaces removed, and empty when
+// there is none. Plain http and user info are refused.
+//   { origin: "https://host[:port]", code } | { error }
+export function parsePairInput(text) {
+  const s = String(text ?? "").trim();
+  if (!s) return { error: "Paste the pairing link or the address of your Nearhost." };
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+  let u;
+  try {
+    u = new URL(withScheme);
+  } catch {
+    return { error: "That doesn't look like an address." };
+  }
+  if (u.protocol !== "https:") return { error: "The address must start with https://." };
+  if (u.username || u.password) return { error: "The address can't contain a user name or password." };
+  if (!u.hostname) return { error: "That doesn't look like an address." };
+  let path;
+  try {
+    path = decodeURIComponent(u.pathname);
+  } catch {
+    return { error: "That doesn't look like an address." };
+  }
+  const m = path.match(/^\/pair(?:\/(.*))?$/i);
+  const code = (m?.[1] ?? "").replace(/\s+/g, "").replace(/\/+$/, "").toUpperCase();
+  return { origin: u.origin, code };
+}
+
+// The name a paired device starts with: "Herdr on " and the first label of the host name.
+export const defaultDeviceName = (hostname) => `Herdr on ${String(hostname ?? "").split(".")[0]}`;
+
+// Which core the panel shows: "local", "remote", or null for none. The remembered core wins
+// while it answers; otherwise whichever answers, local first. If neither answers, the saved
+// remote, so its "can't reach" view shows, else null.
+export function chooseCore({ localUp, remote, remoteUp, remembered }) {
+  const remoteUsable = Boolean(remote) && remoteUp;
+  if (remembered === "remote" && remoteUsable) return "remote";
+  if (remembered === "local" && localUp) return "local";
+  if (localUp) return "local";
+  if (remoteUsable) return "remote";
+  return remote ? "remote" : null;
+}
+
+// The same address on the network page: the origin swapped, the path, query and hash kept.
+export function onNetworkPage(pageOrigin, url) {
+  const u = new URL(url);
+  return pageOrigin + u.pathname + u.search + u.hash;
+}
+
+// Each path segment encoded, the slashes kept. This matches the pwa's escapePath.
+const escapePath = (p) => p.split("/").map(encodeURIComponent).join("/");
+
+// The reader path for the tree's most recently opened document, as the pwa's readerHref
+// builds it; "/" for a tree with no documents.
+export function documentPath(tree) {
+  const docs = tree.Docs ?? [];
+  if (!docs.length) return "/";
+  const latest = docs.reduce((a, b) => (Date.parse(b.Opened) > Date.parse(a.Opened) ? b : a));
+  return `/documents/${encodeURIComponent(tree.ID)}/${escapePath(latest.Path)}`;
+}
+
+// What the panel calls this computer.
+export const machineLabel = (platform) => (platform === "macos" ? "This Mac" : "This computer");
