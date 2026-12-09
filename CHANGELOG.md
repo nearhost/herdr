@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0](https://github.com/nearhost/herdr/compare/v0.1.0...v0.2.0) (2026-12-09)
+
+
+### Features
+
+* pair with and show a Nearhost core on another machine ([#13](https://github.com/nearhost/herdr/issues/13)) ([20c306e](https://github.com/nearhost/herdr/commit/20c306e20ded7b00f4e61b9bd8da32aa7a5ed563))
+* reach a core on another machine over HTTPS with a paired token ([#10](https://github.com/nearhost/herdr/issues/10)) ([85b2056](https://github.com/nearhost/herdr/commit/85b205653c5b53967389d911dc8cd01917717a21))
+
+
+### Bug Fixes
+
+* show proxy log lines as plain text ([#15](https://github.com/nearhost/herdr/issues/15)) ([d52c360](https://github.com/nearhost/herdr/commit/d52c3606d00f1ca51aaae9d7880a3b1e68e3f41e))
+* tidy the remote core panel after review ([#16](https://github.com/nearhost/herdr/issues/16)) ([e34ac6e](https://github.com/nearhost/herdr/commit/e34ac6e0302dddd1cc8cf53f4341d061d1e2c8d3))
+
 ## 0.1.0 (2026-12-07)
 
 
