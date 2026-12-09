@@ -88,36 +88,39 @@ or **Open in a tab** (the terminal interface).
 
 ## A core on another machine
 
-The panel can show a Nearhost core on a different machine, such as a server you reach
-over your network. Nearhost 0.19 or later has to run there (an older core gives "Nearhost on <host>
-needs version 0.19 or later.").
+The panel can show a Nearhost core on a different machine, such as a server you reach over your
+network. Nearhost 0.19 or later has to run there (an older core gives "Nearhost on <host> needs
+version 0.19 or later.").
 
-1. On the other machine, [turn on networked mode](https://nearhost.dev/docs/other-devices/turn-it-on/).
+1. On the other machine,
+   [turn on networked mode](https://nearhost.dev/docs/other-devices/turn-it-on/).
 2. Run `nearhost pair` there. It prints a link.
 3. In the panel, open the **⋯** menu and choose **Connect to another machine…**. If Nearhost isn't
    running here, the same form sits under "Nearhost isn't running". Paste the link and the code
-   fills in. Keep the suggested name ("Herdr on <short host name>") or change it, then
-   press **Pair**.
+   fills in. Keep the suggested name ("Herdr on <short host name>") or change it, then press
+   **Pair**.
 
-With a local core and a paired one, the header shows **This Mac** (**This computer** on Linux)
-and the other machine's name, and the panel remembers your choice. If the core you chose doesn't answer,
-the panel uses the other. Opening a project, the page or a document from the remote view signs
-your browser in as the same device with a one-time link, so you don't pair twice.
+With a local core and a paired one, the header shows **This Mac** (**This computer** on Linux) and
+the other machine's name, and the panel remembers your choice. If the core you chose doesn't answer,
+the panel uses the other. Opening a project, the page or a document from the remote view signs your
+browser in as the same device with a one-time link, so you don't pair twice.
 
 **What the panel keeps.** `~/.config/herdr-app/data/nearhost/remote.json` holds the core's address,
-this device's name, the machine's name and the token. `auth.header`, beside it, holds the same
-token for curl. Both files are readable only by you (0600), in a folder only you can open (0700).
-The token goes to curl from that file, never as an argument, and the panel never shows or logs it.
+this device's name, the machine's name and the token. `auth.header`, beside it, holds the same token
+for curl. Both files are readable only by you (0600), in a folder only you can open (0700). The
+token goes to curl from that file, never as an argument, and the panel never shows or logs it.
 
-**Certificates.** The panel trusts what the system trusts. A core that makes its own certificates (`certificates: ca`, the
-default) needs its CA trusted on this machine first. Until then the panel says "This Mac doesn't trust Nearhost's
-certificate yet." and links to [how to trust it](https://nearhost.dev/docs/other-devices/certificates/).
+**Certificates.** The panel trusts what the system trusts. A core that makes its own certificates
+(`certificates: ca`, the default) needs its CA trusted on this machine first. Until then the panel
+says "This Mac doesn't trust Nearhost's certificate yet." and links to
+[how to trust it](https://nearhost.dev/docs/other-devices/certificates/).
 
 **Removed or forgotten.** If you remove the device on the other machine, the panel says "This Mac
 was removed from Nearhost on <machine>." with **Pair again**. To leave on purpose, choose
-**Forget <machine>** in the **⋯** menu, which offers it while that machine's view is shown. It removes the device on that core and the saved files
-here, and the panel switches to this computer's core. If the core can't be reached, the panel
-tells you to run `nearhost devices revoke "<name>"` on it.
+**Forget <machine>** in the **⋯** menu, which offers it while that machine's view is shown. It
+removes the device on that core and the saved files here, and the panel switches to this computer's
+core. If the core can't be reached, the panel tells you to run `nearhost devices revoke "<name>"`
+on it.
 
 ## Requirements
 
@@ -162,12 +165,13 @@ Herdr asks you to know this before you add a mod. This one:
 
 ## Develop
 
-The panel is the folder `mods/nearhost`: plain JavaScript for Herdr's mod runtime, with the log's
-logic in `log.js` so Node can test it. The repository is also the Go module
+The panel is the folder `mods/nearhost`: plain JavaScript for Herdr's mod runtime, with the parts
+Node can test kept apart from the view: the log in `log.js`, and the remote core's logic and wire
+format in `remote.js` and `wire.js`. The repository is also the Go module
 `github.com/nearhost/herdr`, which embeds that folder for `nearhost herdr install`.
 
 ```sh
-node --test test/          # the log's logic
+node --test test/          # the log, remote.js and wire.js
 go test -p 4 ./...         # the Go module: every tracked file of the panel is embedded
 herdr-app check mods/nearhost
 ```
