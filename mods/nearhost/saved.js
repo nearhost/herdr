@@ -7,10 +7,22 @@ export const dataDir = () => `${home()}/.config/herdr-app/data/nearhost`;
 export const headerPath = () => `${dataDir()}/auth.header`;
 const savedPath = () => `${dataDir()}/remote.json`;
 
+// Runs a command and throws when it fails: exec resolves on a non-zero exit too.
+async function must(cmd, args) {
+  const r = await exec(cmd, args);
+  if (r.code !== 0) throw new Error(`${cmd} ${args.join(" ")}: ${(r.stderr ?? "").trim() || `exit ${r.code}`}`);
+}
+
 async function writePrivate(path, text) {
   // Herdr's fs rejects a mode option, so the folder's 0700 covers the moment before chmod.
   await writeTextFile(path, text, null);
-  await exec("chmod", ["600", path]);
+  try {
+    await must("chmod", ["600", path]);
+  } catch (e) {
+    // A file that holds the token and isn't 0600 doesn't stay.
+    await exec("rm", ["-f", path]).catch(() => {});
+    throw e;
+  }
 }
 
 export async function loadSaved() {
@@ -23,12 +35,18 @@ export async function loadSaved() {
 
 export async function save(saved) {
   const dir = dataDir();
-  await exec("mkdir", ["-m", "700", "-p", dir]);
-  await exec("chmod", ["700", dir]);
+  await must("mkdir", ["-m", "700", "-p", dir]);
+  await must("chmod", ["700", dir]);
   await writePrivate(headerPath(), `Authorization: Bearer ${saved.token}\n`);
-  await writePrivate(savedPath(), JSON.stringify({
-    origin: saved.origin, device: saved.device, machine: saved.machine, token: saved.token,
-  }));
+  try {
+    await writePrivate(savedPath(), JSON.stringify({
+      origin: saved.origin, device: saved.device, machine: saved.machine, token: saved.token,
+    }));
+  } catch (e) {
+    // Half a pairing is none: whatever was saved goes too.
+    await exec("rm", ["-f", savedPath(), headerPath()]).catch(() => {});
+    throw e;
+  }
 }
 
 export async function forget() {
