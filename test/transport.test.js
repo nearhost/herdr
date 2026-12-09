@@ -8,11 +8,13 @@ test("a certificate failure is tls", () => assert.equal(classify(0, null, "certi
 test("2xx is ok with the body", () => assert.deepEqual(classify(200, { a: 1 }, null), { ok: true, status: 200, body: { a: 1 } }));
 test("other statuses keep status and body", () => assert.deepEqual(classify(500, { title: "x" }, null), { ok: false, status: 500, body: { title: "x" } }));
 
-const cfg = { origin: "https://h", token: "SECRET", headerFile: "/f" };
+const cfg = { origin: "https://h", headerFile: "/f" };
 test("curl gets the header from a file", () => {
+  for (const args of [curlArgs(cfg, "GET", "/v1/state"), curlArgs(cfg, "POST", "/v1/sign-in", { body: { to: "u" } })]) {
+    assert.ok(!args.some((a) => /Bearer/i.test(a)), "no argument carries the token");
+    assert.equal(args[args.indexOf("-H") + 1], "@/f");
+  }
   const args = curlArgs(cfg, "GET", "/v1/state");
-  assert.ok(!args.join(" ").includes("SECRET"));
-  assert.ok(args.includes("@/f"));
   assert.equal(args.at(-1), "https://h/api/v1/state");
 });
 test("curl gives up connecting after 3 s and on the whole call at its timeout", () => {
