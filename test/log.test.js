@@ -82,3 +82,29 @@ test("a core that started again since the last state is a restart, whatever its 
   assert.equal(restarted(before, { seq: 3, info: { pid: 10, started: "2026-12-07T16:16:00Z" } }), true);
   assert.equal(restarted(null, { seq: 3, info: { pid: 10, started: "2026-12-07T16:16:00Z" } }), false);
 });
+
+const RAW = '{"level":"error","ts":1,"logger":"http.log.access.nearhost","msg":"handled request"}';
+
+test("an event with a plain line shows it instead of the raw JSON message", () => {
+  const l = logLine(event({ Message: RAW, Plain: "GET / 502 in 0s", Level: "error" }));
+  assert.equal(l.text, "GET / 502 in 0s");
+});
+
+test("an event's level counts when it has no report", () => {
+  const err = logLine(event({ Message: RAW, Plain: "x", Level: "error" }));
+  const warn = logLine(event({ Message: RAW, Plain: "x", Level: "warn" }));
+  assert.equal(err.level, "error");
+  assert.equal(warn.level, "warning");
+  assert.equal(logLine(event({ Message: RAW, Plain: "x", Level: "info" })).level, undefined);
+  assert.deepEqual(counts([err, warn]), { warnings: 1, errors: 1 });
+});
+
+test("a report's level wins over the event's level", () => {
+  assert.equal(logLine(event({ Message: "x", Level: "error", Report: { level: "warning" } })).level, "warning");
+});
+
+test("an event without a plain line is unchanged", () => {
+  const l = logLine(event({ Server: "gpu-box", Message: "gpu-box: reconnecting", Plain: "" }));
+  assert.equal(l.text, "reconnecting");
+  assert.equal(l.level, undefined);
+});

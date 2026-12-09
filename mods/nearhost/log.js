@@ -21,8 +21,12 @@ export function logLine(env, now = null) {
       const e = env.event;
       const name = e.Project || e.Server || "nearhost";
       // Server events often start with the server's name, which the log already shows.
-      const text = e.Message.startsWith(`${name}: `) ? e.Message.slice(name.length + 2) : e.Message;
-      return { time: e.Time, who: name, text: oneLine(text), level: e.Report?.level, kind: "event" };
+      // Proxy lines carry the raw JSON in Message and a short line in Plain (cores since 0.19).
+      const text = typeof e.Plain === "string" && e.Plain !== "" ? e.Plain
+        : e.Message.startsWith(`${name}: `) ? e.Message.slice(name.length + 2) : e.Message;
+      // Plain lines carry a level of their own; only warnings and errors matter to the log.
+      const own = e.Level === "error" ? "error" : e.Level === "warn" || e.Level === "warning" ? "warning" : undefined;
+      return { time: e.Time, who: name, text: oneLine(text), level: e.Report?.level ?? own, kind: "event" };
     }
     case "shown":
       return { time: now, who: env.shown.origin, text: oneLine(`${who(env.shown.requester)} opened ${env.shown.doc}`), kind: "shown" };
