@@ -11,7 +11,10 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, closeOverlay, exec, layout, notify, playSound, props, run, settings, theme, window } from "herdr";
-import { call, eventsAfter, findSocket, problemText } from "./api.js";
+import { findSocket, localCore, problemText } from "./api.js";
+import { chooseCore } from "./remote.js";
+import { loadSaved } from "./saved.js";
+import { remoteCore } from "./transport.js";
 import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted, who } from "./log.js";
 
 const ICON = (name) => `mods/nearhost/icons/${name}.svg`;
@@ -59,7 +62,10 @@ export default class Nearhost extends View {
     this.status = null;     // GET /v1/status
     this.state = null;      // GET /v1/state
     this.page = null;       // the page's address with its key
-    this.down = false;      // nothing answers on the socket
+    this.core = null;      // the core in use: this.cores.local or this.cores.remote
+    this.cores = { local: null, remote: null };
+    this.ticks = 0;
+    this.down = false;      // nothing answers on the core
     this.error = null;
     this.seq = 0;           // the last envelope read into the log
     this.log = [];
@@ -71,7 +77,11 @@ export default class Nearhost extends View {
     this.started = false;
     if (this.part === "top" || checking()) return;
     cx.spawn(async (cx) => {
-      this.socket = await findSocket();
+      this.cores.local = localCore(await findSocket());
+      const saved = await loadSaved();
+      if (saved) this.cores.remote = remoteCore(saved);
+      const kind = this.remembered();
+      this.core = this.cores[kind] ?? this.cores.local;
       await this.poll(cx);
     });
     cx.timer.every(POLL_MS, (cx) => {
@@ -84,7 +94,7 @@ export default class Nearhost extends View {
   // ---------------------------------------------------------------- data
 
   poll(cx) {
-    if (this.polling || !this.socket) return;
+    if (this.polling || !this.core) return;
     this.polling = true;
     return cx.spawn(async (cx) => {
       try {
@@ -96,8 +106,55 @@ export default class Nearhost extends View {
     });
   }
 
+  // The core the user last chose, if any: "local", "remote" or null.
+  remembered() {
+    try {
+      const v = localStorage.getItem("nearhostCore");
+      return v === "local" || v === "remote" ? v : null;
+    } catch { return null; }
+  }
+
+  // Shows another core, as a restart does: everything read from the old one goes.
+  setCore(core) {
+    this.core = core;
+    this.status = this.state = this.page = null;
+    this.seq = 0;
+    this.log = [];
+    this.down = false;
+    this.error = null;
+    this.started = false;
+  }
+
+  // The user's choice of core, remembered across restarts. Without a cx the next tick polls.
+  pick(kind, cx) {
+    const core = this.cores[kind];
+    if (!core) return;
+    try { localStorage.setItem("nearhostCore", kind); } catch { /* not remembered */ }
+    this.setCore(core);
+    if (cx) this.poll(cx);
+  }
+
   async refresh() {
-    const state = await call(this.socket, "GET", "/v1/state");
+    let core = this.core;
+    let state = await core.call("GET", "/v1/state");
+    // A core that answers with a message (a revoked device, a certificate we don't trust) still
+    // answers: only "down" counts as not up.
+    const other = core.kind === "local" ? this.cores.remote : this.cores.local;
+    const remembered = this.remembered();
+    this.ticks += 1;
+    if (other && (state.down || (remembered ?? "local") !== core.kind && this.ticks % 3 === 0)) {
+      const otherState = await other.call("GET", "/v1/state");
+      const up = (r) => !r.down;
+      const local = core.kind === "local" ? state : otherState;
+      const remote = core.kind === "remote" ? state : otherState;
+      const kind = chooseCore({ localUp: up(local), remote: Boolean(this.cores.remote), remoteUp: up(remote), remembered });
+      if (kind && kind !== core.kind) {
+        this.setCore(other);
+        core = other;
+        state = otherState;
+      }
+    }
+    if (core !== this.core) return;
     if (!state.ok) {
       this.down = Boolean(state.down);
       this.error = state.down ? null : problemText(state);
@@ -115,15 +172,17 @@ export default class Nearhost extends View {
     if (!changed) return;
 
     const [status, page] = await Promise.all([
-      call(this.socket, "GET", "/v1/status"),
-      this.page ? null : call(this.socket, "GET", "/v1/page"),
+      core.call("GET", "/v1/status"),
+      this.page ? null : core.call("GET", "/v1/page"),
     ]);
+    if (core !== this.core) return;
     if (status.ok) this.status = status.body;
     if (page?.ok) this.page = page.body?.url ?? null;
 
     // A core that restarted counts from 0 again, and its log starts again.
     if (again || seq < this.seq) { this.seq = 0; this.log = []; }
-    const envs = await eventsAfter(this.socket, this.seq);
+    const envs = await core.eventsAfter(this.seq);
+    if (core !== this.core) return;
     // Envelopes without a time of their own are stamped when they arrive; the history read at
     // start has no such time, so it shows none.
     const now = this.started ? new Date().toISOString() : null;
@@ -151,7 +210,7 @@ export default class Nearhost extends View {
     this.busy[key] = true;
     cx.notify();
     cx.spawn(async (cx) => {
-      const r = await call(this.socket, method, path, { body, timeout });
+      const r = await this.core.call(method, path, { body, timeout });
       delete this.busy[key];
       if (!r.ok) notify({ title: "Nearhost", body: problemText(r), level: "error" });
       if (this.state) this.state.seq = -1;  // read everything again
@@ -484,7 +543,7 @@ export default class Nearhost extends View {
   }
 
   body(t) {
-    if (!this.socket || (!this.state && !this.down && !this.error)) {
+    if (!this.core || (!this.state && !this.down && !this.error)) {
       return v_flex().size_full().items_center().justify_center().text_size(12).text_color(t.dim).child("Connecting to Nearhost…");
     }
     if (this.down) return v_flex().size_full().child(this.notRunning(t));
