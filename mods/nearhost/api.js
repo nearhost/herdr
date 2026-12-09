@@ -2,7 +2,7 @@
 // Herdr mods can't open sockets, so every call goes through curl.
 import { exec, home, window } from "herdr";
 import { machineLabel } from "./remote.js";
-import { tlsText } from "./wire.js";
+import { parseEvents, tlsText } from "./wire.js";
 
 const HOST = "http://nearhost";
 
@@ -49,15 +49,7 @@ export async function eventsAfter(socket, after) {
   } catch {
     return [];
   }
-  const out = [];
-  for (const line of r.stdout.split("\n")) {
-    if (!line.startsWith("data: ")) continue;
-    try {
-      const env = JSON.parse(line.slice(6));
-      if (typeof env?.seq === "number") out.push(env);
-    } catch { /* a heartbeat's {} or a line cut off at the timeout */ }
-  }
-  return out;
+  return parseEvents(r.stdout);
 }
 
 // What a failed action says, for a toast.

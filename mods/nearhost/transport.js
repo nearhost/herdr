@@ -5,8 +5,6 @@ import { exec, window } from "herdr";
 import { classify, curlArgs, curlFailure, pairOutcome, parseEvents } from "./wire.js";
 import { headerPath, save } from "./saved.js";
 
-export { classify };
-
 async function run(args, timeout) {
   try {
     return await exec("curl", args, { timeout: (timeout + 2) * 1000 });
