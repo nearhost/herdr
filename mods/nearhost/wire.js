@@ -47,17 +47,22 @@ export function parseEvents(text) {
 
 export const CERT_DOCS = "https://nearhost.dev/docs/other-devices/certificates/";
 
-export const tlsText = (platform) =>
-  `${machineLabel(platform)} doesn't trust Nearhost's certificate yet. See ${CERT_DOCS}`;
+// What a certificate failure says. A toast can't hold a button, so tlsText names the docs; the
+// views show trustText with a button that opens them.
+export const trustText = (platform) => `${machineLabel(platform)} doesn't trust Nearhost's certificate yet.`;
+
+export const tlsText = (platform) => `${trustText(platform)} See ${CERT_DOCS}`;
 
 export const NEEDS_VERSION = (host) => `Nearhost on ${host} needs version 0.19 or later.`;
 
-// What a pair attempt came to: { ok: true, saved } or { ok: false, message }. `failure` is
-// curlFailure's text when no HTTP answer arrived.
+// What a pair attempt came to: { ok: true, saved } or { ok: false, message, link? }, where link
+// is the certificate docs when TLS trust failed. `failure` is curlFailure's text when no HTTP
+// answer arrived.
 export function pairOutcome(status, body, failure, { origin, platform }) {
   const host = new URL(origin).host;
   if (failure) {
-    return { ok: false, message: classify(0, null, failure).tls ? tlsText(platform) : `Can't reach ${origin}.` };
+    if (classify(0, null, failure).tls) return { ok: false, message: trustText(platform), link: CERT_DOCS };
+    return { ok: false, message: `Can't reach ${origin}.` };
   }
   if (status === 404 || status === 401) return { ok: false, message: NEEDS_VERSION(host) };
   if (status >= 200 && status < 300 && typeof body?.token === "string") {
@@ -77,7 +82,7 @@ export function pairOutcome(status, body, failure, { origin, platform }) {
 //   { kind: "down", title, detail } | { kind: "tls", title, link } | { kind: "revoked", title }
 export function remoteFailure(r, platform, origin) {
   if (r.revoked) return { kind: "revoked", title: `${machineLabel(platform)} was removed from Nearhost on ${r.machine}.` };
-  if (r.tls) return { kind: "tls", title: `${machineLabel(platform)} doesn't trust Nearhost's certificate yet.`, link: CERT_DOCS };
+  if (r.tls) return { kind: "tls", title: trustText(platform), link: CERT_DOCS };
   if (r.down) return { kind: "down", title: `Can't reach Nearhost on ${r.machine}`, detail: origin };
   return null;
 }

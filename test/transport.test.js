@@ -39,7 +39,8 @@ test("pair outcomes", () => {
   assert.match(pairOutcome(401, null, null, ctx).message, /needs version 0\.19/);
   assert.match(pairOutcome(400, { code: "pair.code-invalid" }, null, ctx).message, /wrong, used or expired/);
   assert.equal(pairOutcome(429, { code: "pair.too-many-tries", title: "Too many tries", detail: "Wait" }, null, ctx).message, "Too many tries");
-  assert.match(pairOutcome(0, null, "certificate: x", ctx).message, /^This Mac doesn't trust/);
+  assert.deepEqual(pairOutcome(0, null, "certificate: x", ctx),
+    { ok: false, message: "This Mac doesn't trust Nearhost's certificate yet.", link: CERT_DOCS });
   assert.equal(pairOutcome(0, null, "down: x", ctx).message, "Can't reach https://leto.dev:6327.");
   assert.deepEqual(pairOutcome(200, { token: "t", device: "d", machine: "leto" }, null, ctx),
     { ok: true, saved: { origin: ctx.origin, device: "d", machine: "leto", token: "t" } });

@@ -88,7 +88,7 @@ export default class Nearhost extends View {
     this.started = false;
     this.up = { local: null, remote: null };  // whether each core answered when last asked
     this.failure = null;    // the last failed GET /v1/state, for the remote core's views
-    this.form = { open: false, busy: false, error: null };  // the connect form
+    this.form = { open: false, busy: false, error: null, link: null };  // the connect form
     this.focusedField = null;
     this.hostname = "";
     this.told = null;       // what the header was last told, as JSON
@@ -395,7 +395,7 @@ export default class Nearhost extends View {
 
   openForm(address) {
     this.form.open = true;
-    this.form.error = null;
+    this.form.error = this.form.link = null;
     if (address) {
       this.addr.set_value(address);
       this.code.set_value("");
@@ -405,7 +405,7 @@ export default class Nearhost extends View {
 
   closeForm() {
     this.form.open = false;
-    this.form.error = null;
+    this.form.error = this.form.link = null;
   }
 
   pair(cx) {
@@ -414,6 +414,7 @@ export default class Nearhost extends View {
       address: this.addr.value(), code: this.code.value(), name: this.name.value(), hostname: this.hostname,
     });
     this.form.error = req.error ?? null;
+    this.form.link = null;
     if (req.error) { cx.notify(); return; }
     this.form.busy = true;
     cx.notify();
@@ -422,6 +423,7 @@ export default class Nearhost extends View {
       this.form.busy = false;
       if (!r.ok) {
         this.form.error = r.message;
+        this.form.link = r.link ?? null;
         cx.notify();
         return;
       }
@@ -683,7 +685,9 @@ export default class Nearhost extends View {
         .child(this.button(t, "nh-pair", busy ? "Pairing…" : "Pair", (cx) => this.pair(cx), { primary: true, busy }))
         .when(cancel, (el) => el.child(this.button(t, "nh-pair-cancel", "Cancel", (cx) => { this.closeForm(); cx.notify(); }))))
       .when(Boolean(this.form.error), (el) => el.child(div().text_size(12).line_height("18px")
-        .text_color(t.blocked).child(this.form.error)));
+        .text_color(t.blocked).child(this.form.error)))
+      .when(Boolean(this.form.link), (el) => el.child(h_flex()
+        .child(this.button(t, "nh-pair-tls-docs", "How to trust it", () => this.launch(this.form.link), { icon: "external-link" }))));
   }
 
   // A remote core that can't be read: can't be reached, not trusted, or this device removed.
