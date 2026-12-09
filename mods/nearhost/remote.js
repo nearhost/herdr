@@ -31,6 +31,23 @@ export function parsePairInput(text) {
 // The name a paired device starts with: "Herdr on " and the first label of the host name.
 export const defaultDeviceName = (hostname) => `Herdr on ${String(hostname ?? "").split(".")[0]}`;
 
+// The name the form starts with: "Herdr" alone when the host name is unknown.
+export function deviceName(hostname) {
+  const h = String(hostname ?? "").trim();
+  return h ? defaultDeviceName(h) : "Herdr";
+}
+
+// What the connect form sends: the origin from the address, the typed code (cleaned up as a
+// link's is) or else the link's, and the typed name or else the default one.
+//   { origin, code, name } | { error }
+export function pairRequest({ address, code, name, hostname }) {
+  const p = parsePairInput(address);
+  if (p.error) return { error: p.error };
+  const c = String(code ?? "").replace(/\s+/g, "").toUpperCase() || p.code;
+  if (!c) return { error: "Enter the code that nearhost pair printed." };
+  return { origin: p.origin, code: c, name: String(name ?? "").trim() || deviceName(hostname) };
+}
+
 // Which core the panel shows: "local", "remote", or null for none. The remembered core wins
 // while it answers; otherwise whichever answers, local first. If neither answers, the saved
 // remote, so its "can't reach" view shows, else null.

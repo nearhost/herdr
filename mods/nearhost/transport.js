@@ -40,6 +40,8 @@ export function remoteCore(saved) {
   return {
     kind: "remote",
     label: saved.machine,
+    origin: saved.origin,
+    device: saved.device,
     call,
     // As the local one: curl stops after a moment and keeps what arrived.
     async eventsAfter(after) {

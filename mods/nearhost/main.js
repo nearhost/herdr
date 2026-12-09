@@ -1,20 +1,29 @@
 // Nearhost in Herdr: what Nearhost serves, which servers it reaches, what waits for an answer
 // and what happened lately, with the everyday actions. It reads Nearhost's control API.
 //
-// props.part: "top" draws the header row (title and a hide button, beside the window buttons on
-// macOS); anything else draws the panel. Opened as an overlay (the palette's Nearhost), it draws
-// both, with a close button.
+// props.part: "top" draws the header row (title, the local/remote switch, a menu and a hide
+// button, beside the window buttons on macOS); "menu" is the header's menu, opened as a popup;
+// anything else draws the panel. Opened as an overlay (the palette's Nearhost), it draws both,
+// with a close button.
+//
+// The header row is another copy of this mod, so it can't reach the panel's cores. The panel
+// tells it what to show through shared("nearhost.cores"), and the header (and its menu) ask the
+// panel to act through "nearhost.top-<command>" (the overlay's own menu: "nearhost.overlay-…").
 //
 // The panel follows Herdr's own sidebar (mods/sheet-side): an 8px list inset plus 8px inside
 // each row, so text starts 16px from the edge; 30px rows with a 7px radius, marks in a 12px column; 11.5px medium
 // headings with a dim count; 6px status dots; detail text right-aligned in dim.
 import { View, div, image, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
-import { checking, closeOverlay, exec, layout, notify, playSound, props, run, settings, theme, window } from "herdr";
+import { Input, InputState, h_flex, v_flex } from "gpui-base";
+import {
+  checking, closeOverlay, exec, layout, nextCommand, notify, openOverlay, playSound, props, run, setShared,
+  settings, shared, theme, window,
+} from "herdr";
 import { findSocket, localCore, problemText } from "./api.js";
-import { chooseCore } from "./remote.js";
-import { loadSaved } from "./saved.js";
-import { remoteCore } from "./transport.js";
+import { chooseCore, deviceName, documentPath, machineLabel, onNetworkPage, pairRequest, parsePairInput } from "./remote.js";
+import { forget, loadSaved } from "./saved.js";
+import { pairWith, remoteCore } from "./transport.js";
+import { forgetNotice, forgetPath, remoteFailure } from "./wire.js";
 import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted, who } from "./log.js";
 
 const ICON = (name) => `mods/nearhost/icons/${name}.svg`;
@@ -22,6 +31,7 @@ const SIDEBAR_ICON = "mods/workspace-chrome/sidebar.svg";
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 const POLL_MS = 2000;
 const LOG_FILTERS = [["all", "All"], ["problems", "Problems"], ["agents", "Agents"]];
+const SHARED = "nearhost.cores";  // what the header shows: { local, remote, kind }
 
 const hms = (iso) => {
   const d = new Date(iso);
@@ -57,7 +67,7 @@ function mix(a, b, weight) {
 export default class Nearhost extends View {
   init(_props, cx) {
     const p = props() ?? {};
-    this.part = p.part === "top" ? "top" : "body";
+    this.part = p.part === "top" || p.part === "menu" ? p.part : "body";
     this.overlay = p.overlay ?? null;
     this.status = null;     // GET /v1/status
     this.state = null;      // GET /v1/state
@@ -75,7 +85,35 @@ export default class Nearhost extends View {
     this.hover = null;
     this.polling = false;
     this.started = false;
-    if (this.part === "top" || checking()) return;
+    this.up = { local: null, remote: null };  // whether each core answered when last asked
+    this.failure = null;    // the last failed GET /v1/state, for the remote core's views
+    this.form = { open: false, busy: false, error: null };  // the connect form
+    this.focusedField = null;
+    this.hostname = "";
+    this.told = null;       // what the header was last told, as JSON
+    if (this.part !== "body") return;
+    this.addr = this.field("addr", "https://…/pair/…");
+    this.code = this.field("code", "K7M2QX9P");
+    this.name = this.field("name", deviceName(""));
+    // A pasted pairing link fills the code; a bad address only says so on Pair.
+    this.addr.on("change", () => {
+      const parsed = parsePairInput(this.addr.value());
+      if (parsed.code) this.code.set_value(parsed.code);
+    });
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      const r = await exec("hostname", ["-s"]).catch(() => null);
+      this.hostname = r?.code === 0 ? r.stdout.trim() : "";
+      if (!this.name.value()) this.name.set_value(deviceName(this.hostname));
+      cx.notify();
+    });
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const c = await nextCommand();
+        this.onCommand(c, cx);
+        cx.notify();
+      }
+    });
     cx.spawn(async (cx) => {
       this.cores.local = localCore(await findSocket());
       const saved = await loadSaved();
@@ -101,6 +139,7 @@ export default class Nearhost extends View {
         await this.refresh();
       } finally {
         this.polling = false;
+        this.publish();
         cx.notify();
       }
     });
@@ -122,7 +161,10 @@ export default class Nearhost extends View {
     this.log = [];
     this.down = false;
     this.error = null;
+    this.failure = null;
     this.started = false;
+    // An action on the old core reports nothing through this one.
+    this.busy = {};
   }
 
   // The user's choice of core, remembered across restarts. Without a cx the next tick polls.
@@ -131,19 +173,90 @@ export default class Nearhost extends View {
     if (!core) return;
     try { localStorage.setItem("nearhostCore", kind); } catch { /* not remembered */ }
     this.setCore(core);
+    this.publish();
     if (cx) this.poll(cx);
+  }
+
+  // Tells the header row (another copy) what to show, when that changes. The overlay draws its
+  // own header, so only the panel's copy tells.
+  publish() {
+    if (this.overlay || this.part !== "body" || checking()) return;
+    const view = this.coresView();
+    const json = JSON.stringify(view);
+    if (json === this.told) return;
+    this.told = json;
+    setShared(SHARED, view);
+  }
+
+  coresView() {
+    return { local: Boolean(this.up.local), remote: this.cores.remote?.label ?? null, kind: this.core?.kind ?? null };
+  }
+
+  // What the header shows: its own cores in the overlay, what the panel told it otherwise.
+  headerView() {
+    if (this.part === "body") return this.coresView();
+    const v = shared(SHARED);
+    return v && typeof v === "object" ? v : { local: false, remote: null, kind: null };
+  }
+
+  // The header's actions: done here in the overlay, asked of the panel's copy otherwise.
+  headerCommand(name, cx) {
+    if (this.part === "top") run(`nearhost.top-${name}`);
+    else this.command(name, cx);
+  }
+
+  // Commands from the header row and the menus. Each copy takes only its own: the panel the
+  // header row's ("top-…"), the overlay its menu's ("overlay-…"). "saved-from-…" says another
+  // copy paired or forgot, so the saved pairing is read again.
+  onCommand(c, cx) {
+    if (typeof c !== "string") return;
+    const mine = this.overlay ? "overlay" : "top";
+    if (c.startsWith("saved-from-")) {
+      if (c !== `saved-from-${mine}`) this.reloadSaved(cx);
+    } else if (c.startsWith(`${mine}-`)) {
+      this.command(c.slice(mine.length + 1), cx);
+    }
+  }
+
+  command(name, cx) {
+    if (name === "connect") this.openForm();
+    else if (name === "forget") this.forgetRemote(cx);
+    else if (name === "pick-local" || name === "pick-remote") this.pick(name.slice(5), cx);
+    cx.notify();
+  }
+
+  savedChanged() {
+    run(`nearhost.saved-from-${this.overlay ? "overlay" : "top"}`);
+  }
+
+  reloadSaved(cx) {
+    cx.spawn(async (cx) => {
+      const saved = await loadSaved();
+      this.cores.remote = saved ? remoteCore(saved) : null;
+      this.up.remote = null;
+      if (this.core?.kind === "remote") this.setCore(this.cores.remote ?? this.cores.local);
+      this.publish();
+      this.poll(cx);
+      cx.notify();
+    });
   }
 
   async refresh() {
     let core = this.core;
     let state = await core.call("GET", "/v1/state");
+    // A pick() while this was asked wins.
+    if (core !== this.core) return;
     // A core that answers with a message (a revoked device, a certificate we don't trust) still
     // answers: only "down" counts as not up.
+    this.up[core.kind] = !state.down;
     const other = core.kind === "local" ? this.cores.remote : this.cores.local;
     const remembered = this.remembered();
     this.ticks += 1;
-    if (other && (state.down || (remembered ?? "local") !== core.kind && this.ticks % 3 === 0)) {
+    // The other core is asked now and then too, so the header's switch shows once both answer.
+    if (other && (state.down || this.ticks % 3 === 0)) {
       const otherState = await other.call("GET", "/v1/state");
+      if (core !== this.core) return;
+      this.up[other.kind] = !otherState.down;
       const up = (r) => !r.down;
       const local = core.kind === "local" ? state : otherState;
       const remote = core.kind === "remote" ? state : otherState;
@@ -158,10 +271,14 @@ export default class Nearhost extends View {
     if (!state.ok) {
       this.down = Boolean(state.down);
       this.error = state.down ? null : problemText(state);
-      // The core that comes back is another one: its log starts again.
-      if (state.down) { this.status = this.state = this.page = null; this.seq = 0; this.log = []; }
+      this.failure = state;
+      // The core that comes back is another one: its log starts again. A remote core we can't
+      // read (revoked, or its certificate not trusted) shows its own view, so the same.
+      const lost = state.down || (core.kind === "remote" && remoteFailure(state, window()?.platform, core.origin));
+      if (lost) { this.status = this.state = this.page = null; this.seq = 0; this.log = []; }
       return;
     }
+    this.failure = null;
     const wasDown = this.down || !this.state;
     this.down = false;
     this.error = null;
@@ -173,7 +290,8 @@ export default class Nearhost extends View {
 
     const [status, page] = await Promise.all([
       core.call("GET", "/v1/status"),
-      this.page ? null : core.call("GET", "/v1/page"),
+      // A remote core's page is its network address, in the status.
+      this.page || core.kind === "remote" ? null : core.call("GET", "/v1/page"),
     ]);
     if (core !== this.core) return;
     if (status.ok) this.status = status.body;
@@ -209,8 +327,10 @@ export default class Nearhost extends View {
     if (this.busy[key]) return;
     this.busy[key] = true;
     cx.notify();
+    const core = this.core;
     cx.spawn(async (cx) => {
-      const r = await this.core.call(method, path, { body, timeout });
+      const r = await core.call(method, path, { body, timeout });
+      if (core !== this.core) return;
       delete this.busy[key];
       if (!r.ok) notify({ title: "Nearhost", body: problemText(r), level: "error" });
       if (this.state) this.state.seq = -1;  // read everything again
@@ -219,9 +339,105 @@ export default class Nearhost extends View {
     });
   }
 
+  // Opens one of the core's addresses, signed in when the core is on another machine.
   open(url) {
+    const core = this.core;
+    (async () => this.launch(await core.signIn(url), url))();
+  }
+
+  // Opens an address in the browser as it is. `shown` is what an error names: never a
+  // signed-in link.
+  launch(url, shown = url) {
     const opener = window()?.platform === "macos" ? "open" : "xdg-open";
-    exec(opener, [url]).catch(() => notify({ title: "Nearhost", body: `Couldn't open ${url}`, level: "error" }));
+    exec(opener, [url]).catch(() => notify({ title: "Nearhost", body: `Couldn't open ${shown}`, level: "error" }));
+  }
+
+  isRemote() {
+    return this.core?.kind === "remote";
+  }
+
+  // The remote core's page, from its status: where the browser on this machine reaches it.
+  networkUrl() {
+    return this.status?.network?.url || null;
+  }
+
+  // ---------------------------------------------------------------- pairing
+
+  field(id, placeholder) {
+    const state = InputState.new({ placeholder });
+    state.on("focus", (_e, cx) => { this.focusedField = id; cx.notify(); });
+    state.on("blur", (_e, cx) => { if (this.focusedField === id) this.focusedField = null; cx.notify(); });
+    state.on("submit", (_e, cx) => this.pair(cx));
+    return state;
+  }
+
+  openForm(address) {
+    this.form.open = true;
+    this.form.error = null;
+    if (address) {
+      this.addr.set_value(address);
+      this.code.set_value("");
+    }
+    this.addr.focus();
+  }
+
+  closeForm() {
+    this.form.open = false;
+    this.form.error = null;
+  }
+
+  pair(cx) {
+    if (this.form.busy) return;
+    const req = pairRequest({
+      address: this.addr.value(), code: this.code.value(), name: this.name.value(), hostname: this.hostname,
+    });
+    this.form.error = req.error ?? null;
+    if (req.error) { cx.notify(); return; }
+    this.form.busy = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await pairWith(req.origin, req.code, req.name);
+      this.form.busy = false;
+      if (!r.ok) {
+        this.form.error = r.message;
+        cx.notify();
+        return;
+      }
+      this.cores.remote = remoteCore(r.saved);
+      this.up.remote = null;
+      this.code.set_value("");
+      this.closeForm();
+      this.savedChanged();
+      this.pick("remote", cx);
+      cx.notify();
+    });
+  }
+
+  // Removes this device from the remote core, then the pairing here, and shows the local core.
+  // The pairing goes here even when the core can't be told; the notice says what's left to do.
+  forgetRemote(cx) {
+    const core = this.cores.remote;
+    if (!core || this.busy.forget) return;
+    this.busy.forget = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await core.call("DELETE", forgetPath(core.device ?? ""));
+      try {
+        await forget();
+      } catch (e) {
+        delete this.busy.forget;
+        notify({ title: "Nearhost", body: `Couldn't remove the pairing: ${String(e?.message ?? e)}`, level: "error" });
+        cx.notify();
+        return;
+      }
+      const notice = forgetNotice(r, { device: core.device, machine: core.label });
+      if (notice) notify({ title: "Nearhost", body: notice, level: "warning" });
+      if (this.cores.remote === core) this.cores.remote = null;
+      this.up.remote = null;
+      this.savedChanged();
+      this.pick("local", cx);
+      cx.notify();
+    });
   }
 
   startCore(cx) {
@@ -256,14 +472,16 @@ export default class Nearhost extends View {
       .child(busy ? svg(SPINNER).size(13).spin(900) : svg(icon).size(size === 26 ? 15 : 14));
   }
 
-  // A text button. Primary is Herdr's solid button; the other sits on `raised`.
-  button(t, id, label, action, { primary = false, icon = null } = {}) {
+  // A text button. Primary is Herdr's solid button; the other sits on `raised`. A busy one
+  // shows a spinner.
+  button(t, id, label, action, { primary = false, icon = null, busy = false } = {}) {
     return h_flex().id(id).h(26).px(10).gap(6).flex_none().items_center().justify_center().rounded(6)
       .text_size(12).font_medium()
       .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
       .hover((s) => (primary ? s.opacity(0.9) : s.bg(t.selected)))
       .cursor_pointer().accessibility_label(label)
       .on_mouse_down("left", this.stop).on_click((_e, cx) => { cx.stop_propagation(); action(cx); })
+      .when(busy, (el) => el.child(svg(SPINNER).size(12).spin(900)))
       .child(label)
       .when(Boolean(icon), (el) => el.child(svg(ICON(icon)).size(12).opacity(0.7)));
   }
@@ -338,11 +556,55 @@ export default class Nearhost extends View {
     const button = this.overlay
       ? this.iconButton(t, "nh-close", ICON("x"), "Close", () => closeOverlay(this.overlay), { size: 26 })
       : this.iconButton(t, "nh-hide", SIDEBAR_ICON, "Hide Nearhost", () => run("layout.hide", { id: "sidebar" }), { size: 26 });
+    const view = this.headerView();
+    const menu = this.iconButton(t, "nh-menu", ICON("ellipsis"), "More", () => this.openMenu(view), { size: 26 });
     // pt(11): the row's middle meets the tab labels', as in Herdr's sidebar.
     return h_flex().size_full().pt(this.overlay ? 0 : 11).pl(lights ? lightsX : 16).pr(8).gap(8).items_center()
       .child(image(ICON("logo")).size(16).rounded(4).flex_none())
       .child(div().flex_1().min_w(0).truncate().text_size(13).font_medium().text_color(t.foreground).child("Nearhost"))
-      .child(button);
+      .when(Boolean(view.remote && view.local), (el) => el.child(this.coreSwitch(t, view)))
+      .child(h_flex().flex_none().gap(2).child(menu).child(button));
+  }
+
+  // This computer or the paired one, when both are there to pick from.
+  coreSwitch(t, view) {
+    const options = [["local", machineLabel(window()?.platform)], ["remote", view.remote]];
+    return h_flex().flex_none().h(24).p(2).gap(2).rounded(7).bg(t.raised)
+      .children(options.map(([kind, label]) => {
+        const on = view.kind === kind;
+        return h_flex().id(`nh-sw-${kind}`).h_full().px(7).items_center().rounded(5)
+          .text_size(11.5).font_medium()
+          .when(on, (el) => el.bg(t.selected)).text_color(on ? t.foreground : t.dim)
+          .hover((s) => s.text_color(t.foreground))
+          .cursor_pointer().accessibility_label(`Show Nearhost on ${label}`)
+          .on_mouse_down("left", this.stop)
+          .on_click((_e, cx) => { cx.stop_propagation(); if (!on) this.headerCommand(`pick-${kind}`, cx); })
+          .child(div().max_w(90).truncate().child(label));
+      }));
+  }
+
+  // The header's menu: a popup copy of this mod (part "menu") that sends the choice back.
+  openMenu(view) {
+    const items = [["Connect to another machine…", "connect", "link"]];
+    if (view.kind === "remote" && view.remote) items.push([`Forget ${view.remote}`, "forget", "unplug"]);
+    openOverlay({
+      mod: "nearhost", kind: "popup", width: 250, height: 10 + 31 * items.length,
+      props: { part: "menu", from: this.part === "top" ? "top" : "overlay", items },
+    });
+  }
+
+  menu(t) {
+    const p = props() ?? {};
+    const items = Array.isArray(p.items) ? p.items : [];
+    return v_flex().id("nh-menu-list").w_full().p(5).bg(t.popover).text_size(12.8)
+      .children(items.map(([label, command, icon], i) => h_flex().id(`nh-mi-${i}`).h(31).px(8).gap(9)
+        .rounded(7).items_center().text_color(t.foreground).hover((s) => s.bg(t.hover)).cursor_pointer()
+        .on_click(() => {
+          closeOverlay(p.overlay);
+          run(`nearhost.${p.from === "overlay" ? "overlay" : "top"}-${command}`);
+        })
+        .child(svg(ICON(icon)).size(14).flex_none().text_color(t.muted))
+        .child(div().flex_1().min_w(0).truncate().child(label))));
   }
 
   waiting(t) {
@@ -356,7 +618,14 @@ export default class Nearhost extends View {
         .when(i > 0, (el) => el.pt(10).border_t(1).border_color(mix(t.chrome, t.blocked, 0.2)))
         .child(div().text_size(12.5).line_height("18px").text_color(t.foreground).child(`${a.summary}.`))
         .when(Boolean(a.url), (el) => el.child(h_flex()
-          .child(this.button(t, `nh-ap-go-${i}`, "Answer", () => this.open(a.url), { primary: true, icon: "external-link" }))))));
+          .child(this.button(t, `nh-ap-go-${i}`, "Answer", () => this.open(this.answerUrl(a.url)), { primary: true, icon: "external-link" }))))));
+  }
+
+  // An approval's address on this machine: a remote core's network page, same path and query.
+  answerUrl(url) {
+    const net = this.isRemote() && this.networkUrl();
+    if (!net) return url;
+    try { return onNetworkPage(net, url); } catch { return url; }
   }
 
   notRunning(t) {
@@ -367,13 +636,54 @@ export default class Nearhost extends View {
         .child("Start it in the background, or open its terminal interface in a new tab."))
       .child(h_flex().gap(8)
         .child(this.button(t, "nh-start", this.busy.core ? "Starting…" : "Start Nearhost", (cx) => this.startCore(cx), { primary: true }))
-        .child(this.button(t, "nh-start-ui", "Open in a tab", () => run("tab.new", { name: "nearhost", argv: ["nearhost"] }))));
+        .child(this.button(t, "nh-start-ui", "Open in a tab", () => run("tab.new", { name: "nearhost", argv: ["nearhost"] }))))
+      .child(div().h(1).bg(t.border))
+      .child(this.connectForm(t, { cancel: false }));
+  }
+
+  // Pairs this device with a networked core: the link `nearhost pair` prints (or the address
+  // and the code), and the name the core lists it by.
+  connectForm(t, { cancel = true } = {}) {
+    const input = (label, id, state) => v_flex().gap(4)
+      .child(div().text_size(11.5).text_color(t.dim).child(label))
+      .child(Input.new(state).h(28).px(8).items_center().rounded(6).border_1()
+        .border_color(this.focusedField === id ? t.accent : t.input).bg(t.background)
+        .text_size(12.5).text_color(t.foreground));
+    const busy = this.form.busy;
+    return v_flex().gap(10)
+      .child(div().text_size(13).font_medium().text_color(t.foreground).child("Connect to Nearhost on another machine"))
+      .child(div().text_size(12).line_height("18px").text_color(t.muted)
+        .child("Run nearhost pair on that machine and paste the link it prints."))
+      .child(input("Pairing link or address", "addr", this.addr))
+      .child(input("Code", "code", this.code))
+      .child(input("Name for this device", "name", this.name))
+      .child(h_flex().gap(8)
+        .child(this.button(t, "nh-pair", busy ? "Pairing…" : "Pair", (cx) => this.pair(cx), { primary: true, busy }))
+        .when(cancel, (el) => el.child(this.button(t, "nh-pair-cancel", "Cancel", (cx) => { this.closeForm(); cx.notify(); }))))
+      .when(Boolean(this.form.error), (el) => el.child(div().text_size(12).line_height("18px")
+        .text_color(t.blocked).child(this.form.error)));
+  }
+
+  // A remote core that can't be read: can't be reached, not trusted, or this device removed.
+  remoteProblem(t, f) {
+    return this.card(t).mt(4)
+      .child(h_flex().gap(8).items_center().text_size(13).font_medium().text_color(t.foreground)
+        .child(this.dot(f.kind === "down" ? t.dim : t.blocked))
+        .child(div().flex_1().min_w(0).line_height("18px").child(f.title)))
+      .when(f.kind === "down", (el) => el.child(div().text_size(12).line_height("18px").text_color(t.muted)
+        .child(bare(f.detail))))
+      .when(f.kind === "tls", (el) => el.child(h_flex()
+        .child(this.button(t, "nh-tls-docs", "How to trust it", () => this.launch(f.link), { icon: "external-link" }))))
+      .when(f.kind === "revoked", (el) => el.child(h_flex()
+        .child(this.button(t, "nh-pair-again", "Pair again", (cx) => { this.openForm(this.core.origin); cx.notify(); }, { primary: true }))));
   }
 
   overview(t) {
     const s = this.state, info = s.info ?? {};
-    const page = this.page ?? this.status?.page;
-    const update = this.status?.update;
+    const remote = this.isRemote();
+    const page = remote ? this.networkUrl() : this.page ?? this.status?.page;
+    // `nearhost update` in a tab runs here, so it's offered for the local core only.
+    const update = remote ? null : this.status?.update;
     const rows = [
       this.row(t, "nh-proxy", {
         mark: this.dot(t.ansi2), name: "Proxy", tail: `https :${s.httpsPort}  http :${s.httpPort}`,
@@ -386,7 +696,7 @@ export default class Nearhost extends View {
     if (page) {
       rows.push(this.row(t, "nh-page", {
         mark: svg(ICON("globe")).size(12).flex_none().text_color(t.dim), name: "Page",
-        tail: bare(this.status?.page || page), tailColor: t.accent,
+        tail: bare(remote ? page : this.status?.page || page), tailColor: t.accent,
         tooltip: "Open Nearhost's page", onClick: () => this.open(page),
       }));
     }
@@ -420,7 +730,7 @@ export default class Nearhost extends View {
         : [this.iconButton(t, `nh-sv-on-${name}`, ICON("plug"), "Connect", (cx) => this.act(cx, `sv-${name}`, "POST", path("connect")), { busy })];
       return this.row(t, `nh-sv-${name}`, {
         mark: this.dot(this.stateColor(t, st), st === "connecting" || st === "reconnecting"),
-        name: local ? "This computer" : name,
+        name: local ? (this.isRemote() ? this.core.label : "This computer") : name,
         tail: ok ? "" : st, tailColor: st === "auth failed" ? t.blocked : t.dim,
         tooltip: ok ? null : sv.message || null,
         actions,
@@ -437,7 +747,8 @@ export default class Nearhost extends View {
     const failing = projects.filter(([, p]) => p.State === "error").length;
     const rows = projects.map(([name, p]) => {
       const st = p.State ?? "stopped";
-      const url = urls.find((c) => c.name === name)?.url || (p.Alias ? `https://${p.Alias}` : "");
+      const found = urls.find((c) => c.name === name);
+      const url = this.isRemote() ? found?.network_url || "" : found?.url || (p.Alias ? `https://${p.Alias}` : "");
       const running = st === "running";
       const up = running || st === "starting" || st === "degraded";
       const busy = this.busy[`pj-${name}`];
@@ -472,13 +783,19 @@ export default class Nearhost extends View {
   documents(t) {
     const trees = (this.state.documents ?? []).filter((d) => !d.Hidden);
     if (trees.length === 0) return null;
+    // A remote core would open a document on its own machine: open its reader here instead.
+    const net = this.isRemote() ? this.networkUrl() : null;
+    const openTree = (d, cx) => {
+      if (!this.isRemote()) this.act(cx, `doc-${d.ID}`, "POST", `/v1/documents/${encodeURIComponent(d.ID)}/open`);
+      else if (net) this.open(net + documentPath(d));
+    };
     const rows = trees.map((d) => {
       const docs = [...(d.Docs ?? [])].sort((a, b) => (a.Opened < b.Opened ? 1 : -1));
       const latest = docs[0];
       const id = `nh-doc-${d.ID}`;
       return h_flex().id(id).px(8).py(7).gap(8).items_start().rounded(7).flex_none()
         .hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Open in the browser")
-        .on_click((_e, cx) => this.act(cx, `doc-${d.ID}`, "POST", `/v1/documents/${encodeURIComponent(d.ID)}/open`))
+        .on_click((_e, cx) => openTree(d, cx))
         .child(div().pt(3).child(this.slot(svg(ICON("file-text")).size(12).text_color(t.dim))))
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().truncate().text_size(13).text_color(t.foreground).child(latest ? basename(latest.Path) : basename(d.Root)))
@@ -543,16 +860,23 @@ export default class Nearhost extends View {
   }
 
   body(t) {
+    // The local "isn't running" card has the form already; anywhere else it opens from the menu.
+    const localDown = this.down && !this.isRemote();
+    const form = this.form.open && !localDown ? this.card(t).mt(4).child(this.connectForm(t)) : null;
+    const withForm = (el) => el.when(Boolean(form), (e) => e.child(form));
     if (!this.core || (!this.state && !this.down && !this.error)) {
-      return v_flex().size_full().items_center().justify_center().text_size(12).text_color(t.dim).child("Connecting to Nearhost…");
+      return withForm(v_flex().size_full()).child(v_flex().flex_1().items_center().justify_center()
+        .text_size(12).text_color(t.dim).child("Connecting to Nearhost…"));
     }
-    if (this.down) return v_flex().size_full().child(this.notRunning(t));
+    if (localDown) return v_flex().size_full().child(this.notRunning(t));
+    const failure = this.isRemote() && this.failure ? remoteFailure(this.failure, window()?.platform, this.core.origin) : null;
+    if (failure) return v_flex().size_full().child(this.remoteProblem(t, failure)).when(Boolean(form), (e) => e.child(form));
     const error = this.error
       ? div().mx(8).mt(4).px(12).py(10).rounded(9).bg(t.surface).text_size(12).line_height("18px").text_color(t.blocked).child(this.error)
       : null;
-    if (!this.state) return v_flex().size_full().when(Boolean(error), (el) => el.child(error));
+    if (!this.state) return withForm(v_flex().size_full()).when(Boolean(error), (el) => el.child(error));
     const docs = this.documents(t);
-    const lists = v_flex().id("nh-scroll").flex_1().min_h(0).pb(12).overflow_y_scrollbar().mode("hover")
+    const lists = withForm(v_flex().id("nh-scroll").flex_1().min_h(0).pb(12).overflow_y_scrollbar().mode("hover"))
       .when(Boolean(error), (el) => el.child(error))
       .when(Boolean(this.waiting(t)), (el) => el.child(this.waiting(t)))
       .child(this.overview(t))
@@ -565,6 +889,7 @@ export default class Nearhost extends View {
   render() {
     const t = theme();
     if (this.part === "top") return this.header(t);
+    if (this.part === "menu") return this.menu(t);
     if (this.overlay) {
       return v_flex().size_full().bg(t.chrome)
         .child(div().h(44).flex_none().child(this.header(t)))

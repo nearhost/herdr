@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePairInput, defaultDeviceName, chooseCore, onNetworkPage, documentPath, machineLabel } from "../mods/nearhost/remote.js";
+import { parsePairInput, defaultDeviceName, deviceName, pairRequest, chooseCore, onNetworkPage, documentPath, machineLabel } from "../mods/nearhost/remote.js";
 
 test("a pair link gives the origin and the code", () =>
   assert.deepEqual(parsePairInput(" https://nearhost.lab.ecs.dev:6327/pair/k7m2qx9p/ "), { origin: "https://nearhost.lab.ecs.dev:6327", code: "K7M2QX9P" }));
@@ -34,3 +34,20 @@ test("a tree opens its newest document in the reader", () =>
     "/documents/t%201/docs/b%20c.md"));
 test("a tree with no documents gives the home page", () => assert.equal(documentPath({ ID: "t", Root: "/r", Docs: [] }), "/"));
 test("labels", () => { assert.equal(machineLabel("macos"), "This Mac"); assert.equal(machineLabel("linux"), "This computer"); });
+
+test("the device name falls back to Herdr without a host name", () => {
+  assert.equal(deviceName("artemis"), "Herdr on artemis");
+  assert.equal(deviceName(" \n"), "Herdr");
+  assert.equal(deviceName(undefined), "Herdr");
+});
+test("a pair request takes the code from the link when the field is empty", () =>
+  assert.deepEqual(pairRequest({ address: "https://h.dev/pair/k7m2qx9p", code: "", name: "", hostname: "artemis" }),
+    { origin: "https://h.dev", code: "K7M2QX9P", name: "Herdr on artemis" }));
+test("a typed code wins, cleaned up, and a typed name is kept", () =>
+  assert.deepEqual(pairRequest({ address: "h.dev:6327", code: " k7m2 qx9p ", name: " Laptop ", hostname: "artemis" }),
+    { origin: "https://h.dev:6327", code: "K7M2QX9P", name: "Laptop" }));
+test("a pair request without a code or with a bad address says why", () => {
+  assert.ok(pairRequest({ address: "https://h.dev", code: "", name: "x", hostname: "a" }).error);
+  assert.equal(pairRequest({ address: "http://h.dev/pair/K7", code: "", name: "x", hostname: "a" }).error,
+    "The address must start with https://.");
+});
