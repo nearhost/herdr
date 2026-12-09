@@ -1,6 +1,6 @@
 // The paired remote core: remote.json and, beside it, auth.header for curl. The token lives
 // in both, so the folder is made 0700 before either file is written and both are 0600.
-import { exec, home, writeTextFile } from "herdr";
+import { exec, home, readTextFile, writeTextFile } from "herdr";
 import { readFile } from "fs/promises";
 
 export const dataDir = () => `${home()}/.config/herdr-app/data/nearhost`;
@@ -14,8 +14,10 @@ async function must(cmd, args) {
 }
 
 async function writePrivate(path, text) {
-  // Herdr's fs rejects a mode option, so the folder's 0700 covers the moment before chmod.
-  await writeTextFile(path, text, null);
+  // Herdr writes only over the contents it's shown (null: a new file), so a pairing made again
+  // passes what's there now. It rejects a mode option, and an atomic replace makes a new file
+  // with the umask's mode, so the folder's 0700 covers the moment before chmod.
+  await writeTextFile(path, text, await readTextFile(path));
   try {
     await must("chmod", ["600", path]);
   } catch (e) {
