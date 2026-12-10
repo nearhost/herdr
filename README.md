@@ -15,7 +15,7 @@ what just happened, and you can start, stop, reconnect and open things from the 
   <a href="https://github.com/nearhost/herdr/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/nearhost/herdr/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/nearhost/herdr/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/nearhost/herdr?color=FF70C8"></a>
   <img alt="Herdr 0.1.19 or later" src="https://img.shields.io/badge/herdr-0.1.19%2B-3b82f6">
-  <img alt="macOS and Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555">
+  <img alt="macOS, Linux and Windows" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-555">
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-2ea44f">
 </p>
 
@@ -100,23 +100,27 @@ version 0.19 or later.").
    fills in. Keep the suggested name ("Herdr on <short host name>") or change it, then press
    **Pair**.
 
-With a local core and a paired one, the header shows **This Mac** (**This computer** on Linux) and
-the other machine's name, and the panel remembers your choice. If the core you chose doesn't answer,
-the panel uses the other. Opening a project, the page or a document from the remote view signs your
-browser in as the same device with a one-time link, so you don't pair twice.
+With a local core and a paired one, the header shows **This Mac** (**This computer** on Linux and
+Windows) and the other machine's name, and the panel remembers your choice. If the core you chose
+doesn't answer, the panel uses the other. Opening a project, the page or a document from the remote
+view signs your browser in as the same device with a one-time link, so you don't pair twice.
 
 **What the panel keeps.** `~/.config/herdr-app/data/nearhost/remote.json` holds the core's address,
 this device's name, the machine's name and the token. `auth.header`, beside it, holds the same token
-for curl. Both files are readable only by you (0600), in a folder only you can open (0700). The
-token goes to curl from that file, never as an argument, and the panel never shows or logs it.
+for curl. On macOS and Linux both files are readable only by you (0600), in a folder only you can
+open (0700). On Windows the panel sets no permissions: the files rest on your profile's access
+list, which only you and administrators can read. The token goes to curl from that file, never as
+an argument, and the panel never shows or logs it.
 
 **Certificates.** The panel trusts what the system trusts. A core that makes its own certificates
 (`certificates: ca`, the default) needs its CA trusted on this machine first. Until then the panel
-says "This Mac doesn't trust Nearhost's certificate yet." and links to
+says "This Mac doesn't trust Nearhost's certificate yet." (**This computer** on Linux and Windows)
+and links to
 [how to trust it](https://nearhost.dev/docs/other-devices/certificates/).
 
 **Removed or forgotten.** If you remove the device on the other machine, the panel says "This Mac
-was removed from Nearhost on <machine>." with **Pair again**. To leave on purpose, choose
+was removed from Nearhost on <machine>." (**This computer** on Linux and Windows) with **Pair
+again**. To leave on purpose, choose
 **Forget <machine>** in the **⋯** menu, which offers it while that machine's view is shown. It
 removes the device on that core and the saved files here, and the panel switches to this computer's
 core. If the core can't be reached, the panel tells you to run `nearhost devices revoke "<name>"`
@@ -128,9 +132,11 @@ on it.
   service or the terminal interface. The panel talks to the core you'd reach with
   `nearhost status`. To show a core on another machine, that one needs 0.19 or later.
 - **Herdr** 0.1.19 or later (the desktop app, `herdr-app`).
-- **macOS or Linux** with `curl`. The panel reaches Nearhost's control API on its Unix socket
-  through `curl`, because Herdr mods can't open sockets themselves. For a paired core it uses
-  `curl` over HTTPS. Windows isn't supported yet.
+- **macOS, Linux or Windows 11** with `curl`. The panel reaches Nearhost's control API on its Unix
+  socket through `curl`, because Herdr mods can't open sockets themselves. For a paired core it
+  uses `curl` over HTTPS. Windows ships `curl.exe`, so there's nothing to install.
+- **On Windows**, Herdr 0.1.21 or later (the version tested) and Nearhost 0.21.0 or later. That
+  release records its path for the panel and lifts its Windows gate.
 
 ## How it works
 
@@ -144,8 +150,8 @@ With a paired remote core, the same reads and actions go over HTTPS to its netwo
 device's token as a bearer header.
 
 The socket is `$XDG_CONFIG_HOME/nearhost/run/control.sock` when `XDG_CONFIG_HOME` is an absolute
-path, and `~/.config/nearhost/run/control.sock` otherwise. A core started with `--config`
-elsewhere isn't found.
+path, and `~/.config/nearhost/run/control.sock` otherwise. On Windows it is
+`%APPDATA%\nearhost\run\control.sock`. A core started with `--config` elsewhere isn't found.
 
 Requests waiting for an answer aren't answered in the panel yet. Each kind has its own choices (a
 project's name, "Always allow" and the like), and Nearhost's page already asks them properly, so
@@ -155,13 +161,16 @@ project's name, "Always allow" and the like), and Nearhost's page already asks t
 
 Herdr asks you to know this before you add a mod. This one:
 
-- **runs programs:** `curl` (to reach Nearhost), `sh` (once, to read `XDG_CONFIG_HOME`),
-  `nearhost -d` when you press Start Nearhost, `nearhost update` when you click the version row,
-  and `open` or `xdg-open` to open links;
+- **runs programs:** `curl` (to reach Nearhost), `hostname` (for this machine's name), `sh` (once,
+  to read `XDG_CONFIG_HOME`; on Windows `cmd`, once, to read `%APPDATA%`), `nearhost -d` when you
+  press Start Nearhost, `nearhost update` when you click the version row, and `open`, `xdg-open`
+  or `rundll32` (on Windows) to open links, and on Windows `cmd /c del` to remove the saved files
+  when you forget a machine;
 - **reaches the network only for the Nearhost core you paired with**, over HTTPS, and otherwise
   only Nearhost's local control socket;
-- **stores that core's token** in a file only you can read, and reads no other files outside its
-  own folder.
+- **stores that core's token** in a file only you can read (on Windows, one that your profile's
+  access list limits to you and administrators), and reads no other
+  files outside its own folder.
 
 ## Develop
 
@@ -188,6 +197,7 @@ XDG_CONFIG_HOME="$PWD/.tmp/demo" ~/Applications/Herdr.app/Contents/MacOS/Herdr
 
 `install.sh` links the clone, so Herdr reloads the panel as you save. `nearhost herdr install`
 sees the link and leaves it alone; remove the link to go back to the panel Nearhost ships.
+`install.sh` is a POSIX script, so it won't run on Windows; there, use `nearhost herdr install`.
 
 Herdr's guide to mods is `~/.config/herdr-app/AGENTS.md`, and the API the panel reads is described
 in [`api/openapi.yaml`](https://github.com/nearhost/nearhost/blob/main/api/openapi.yaml) in the

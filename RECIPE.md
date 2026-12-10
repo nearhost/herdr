@@ -127,7 +127,7 @@ same padding): a grey dot and "Nearhost isn't running" in 13px medium, a line of
 - Remote mode: with a core paired from another machine, the same calls go over HTTPS with a
   bearer token that curl reads from a private file (`-H @auth.header`), never from an argument. A
   header switch between **This Mac** (or **This computer**) and the remote machine picks the core.
-- Not supported: Windows, and cores started with `--config` somewhere else.
+- Not supported: cores started with `--config` somewhere else.
 
 ## Done when
 
