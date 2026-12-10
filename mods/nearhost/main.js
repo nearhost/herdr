@@ -21,7 +21,7 @@ import {
 } from "herdr";
 import { findSocket, localCore, problemText } from "./api.js";
 import { chooseCore, deviceName, documentPath, machineLabel, onNetworkPage, pairRequest, parsePairInput } from "./remote.js";
-import { forget, loadSaved, nearhostProgram } from "./saved.js";
+import { forget, loadSaved, withNearhostProgram } from "./saved.js";
 import { pairWith, remoteCore } from "./transport.js";
 import { forgetNotice, forgetPath, remoteFailure } from "./wire.js";
 import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted, who } from "./log.js";
@@ -470,11 +470,36 @@ export default class Nearhost extends View {
     this.busy.core = true;
     cx.notify();
     cx.spawn(async (cx) => {
-      const r = await nearhostProgram().then((program) => exec(program, ["-d"], { timeout: 30000 })).catch((e) => ({ code: -1, stderr: String(e) }));
+      const r = await withNearhostProgram((program) => exec(program, ["-d"], { timeout: 30000 }))
+        .catch((e) => ({ code: -1, stderr: String(e) }));
       delete this.busy.core;
       if (r.code !== 0) notify({ title: "Nearhost didn't start", body: (r.stderr || r.stdout || "").trim().slice(0, 300), level: "error" });
       await this.refresh();
       cx.notify();
+    });
+  }
+
+  // Runs nearhost with args in a new tab. tab.new can't say the program didn't start, so the
+  // program is tried first (--version); when neither it nor the bare name starts here, the tab
+  // gets the bare name, which the tab's shell may still find on its own PATH.
+  // One at a time (busy.tab): a second click while the check runs would open a second tab.
+  nearhostTab(cx, name, args) {
+    if (this.busy.tab) return;
+    this.busy.tab = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const program = await withNearhostProgram(async (program) => {
+          await exec(program, ["--version"], { timeout: 10000 });
+          return program;
+        }).catch(() => "nearhost");
+        await run("tab.new", { name, argv: [program, ...args] });
+      } catch (e) {
+        notify({ title: "Nearhost", body: `Couldn't open ${name}: ${String(e?.message ?? e)}`, level: "error" });
+      } finally {
+        delete this.busy.tab;
+        cx.notify();
+      }
     });
   }
 
@@ -550,7 +575,7 @@ export default class Nearhost extends View {
       .hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.setHover(id, h, cx))
       .when(Boolean(tooltip), (el) => el.tooltip(tooltip))
-      .when(Boolean(onClick), (el) => el.cursor_pointer().on_click(() => onClick()))
+      .when(Boolean(onClick), (el) => el.cursor_pointer().on_click((_e, cx) => onClick(cx)))
       .child(line)
       .when(Boolean(below), (el) => el.child(below));
   }
@@ -661,7 +686,7 @@ export default class Nearhost extends View {
         .child("Start it in the background, or open its terminal interface in a new tab."))
       .child(h_flex().gap(8)
         .child(this.button(t, "nh-start", this.busy.core ? "Starting…" : "Start Nearhost", (cx) => this.startCore(cx), { primary: true }))
-        .child(this.button(t, "nh-start-ui", "Open in a tab", () => nearhostProgram().then((program) => run("tab.new", { name: "nearhost", argv: [program] })))))
+        .child(this.button(t, "nh-start-ui", "Open in a tab", (cx) => this.nearhostTab(cx, "nearhost", []), { busy: Boolean(this.busy.tab) })))
       .child(div().h(1).bg(t.border))
       .child(this.connectForm(t, { cancel: false }));
   }
@@ -732,7 +757,7 @@ export default class Nearhost extends View {
         mark: svg(ICON("arrow-up-circle")).size(12).flex_none().text_color(t.accent),
         name: `Version ${info.version ?? "?"}`, tail: `${update} available`, tailColor: t.accent,
         tooltip: "Run nearhost update in a new tab",
-        onClick: () => nearhostProgram().then((program) => run("tab.new", { name: "nearhost update", argv: [program, "update"] })),
+        onClick: (cx) => this.nearhostTab(cx, "nearhost update", ["update"]),
       })
       : this.row(t, "nh-version", {
         mark: div(), name: `Version ${info.version ?? "?"}`,

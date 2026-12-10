@@ -105,11 +105,14 @@ Windows) and the other machine's name, and the panel remembers your choice. If t
 doesn't answer, the panel uses the other. Opening a project, the page or a document from the remote
 view signs your browser in as the same device with a one-time link, so you don't pair twice.
 
-**What the panel keeps.** `~/.config/herdr-app/data/nearhost/remote.json` holds the core's address,
+**What the panel keeps.** `~/.config/herdr-app/data/nearhost/remote.json` (under
+`$HERDR_APP_HOME` when that's set) holds the core's address,
 this device's name, the machine's name and the token. `auth.header`, beside it, holds the same token
 for curl. On macOS and Linux both files are readable only by you (0600), in a folder only you can
-open (0700). On Windows the panel sets no permissions: the files rest on your profile's access
-list, which only you and administrators can read. The token goes to curl from that file, never as
+open (0700). On Windows the panel sets no permissions: the files inherit your user folder's access
+list, which only you, administrators and SYSTEM can read. Up to 0.2.0 the panel kept them in
+`~/.config/herdr-app` even with `HERDR_APP_HOME` set, so if you paired under it then, pair again.
+The token goes to curl from that file, never as
 an argument, and the panel never shows or logs it.
 
 **Certificates.** The panel trusts what the system trusts. A core that makes its own certificates
@@ -136,7 +139,8 @@ on it.
   socket through `curl`, because Herdr mods can't open sockets themselves. For a paired core it
   uses `curl` over HTTPS. Windows ships `curl.exe`, so there's nothing to install.
 - **On Windows**, Herdr 0.1.21 or later (the version tested) and Nearhost 0.21.0 or later. That
-  release records its path for the panel and lifts its Windows gate.
+  release records its path for the panel and lifts its Windows gate. If the recorded program is
+  gone, the panel runs `nearhost` from `PATH` instead.
 
 ## How it works
 
@@ -150,7 +154,7 @@ With a paired remote core, the same reads and actions go over HTTPS to its netwo
 device's token as a bearer header.
 
 The socket is `$XDG_CONFIG_HOME/nearhost/run/control.sock` when `XDG_CONFIG_HOME` is an absolute
-path, and `~/.config/nearhost/run/control.sock` otherwise. On Windows it is
+path, and `~/.config/nearhost/run/control.sock` otherwise. On Windows the second is
 `%APPDATA%\nearhost\run\control.sock`. A core started with `--config` elsewhere isn't found.
 
 Requests waiting for an answer aren't answered in the panel yet. Each kind has its own choices (a
@@ -162,14 +166,15 @@ project's name, "Always allow" and the like), and Nearhost's page already asks t
 Herdr asks you to know this before you add a mod. This one:
 
 - **runs programs:** `curl` (to reach Nearhost), `hostname` (for this machine's name), `sh` (once,
-  to read `XDG_CONFIG_HOME`; on Windows `cmd`, once, to read `%APPDATA%`), `nearhost -d` when you
-  press Start Nearhost, `nearhost update` when you click the version row, and `open`, `xdg-open`
+  to read `XDG_CONFIG_HOME`; on Windows `cmd`, once, to read it and `%APPDATA%`), `nearhost -d` when you
+  press Start Nearhost, `nearhost update` when you click the version row (with `nearhost --version`
+  first, to check it starts, for this and Open in a tab), and `open`, `xdg-open`
   or `rundll32` (on Windows) to open links, and on Windows `cmd /c del` to remove the saved files
   when you forget a machine;
 - **reaches the network only for the Nearhost core you paired with**, over HTTPS, and otherwise
   only Nearhost's local control socket;
 - **stores that core's token** in a file only you can read (on Windows, one that your profile's
-  access list limits to you and administrators), and reads no other
+  access list limits to you, administrators and SYSTEM), and reads no other
   files outside its own folder.
 
 ## Develop

@@ -9,7 +9,7 @@ const HOST = "http://nearhost";
 
 // Where Nearhost keeps its control socket: <config dir>/run/control.sock, with the config dir
 // at $XDG_CONFIG_HOME/nearhost when that is absolute and ~/.config/nearhost otherwise (on
-// Windows, %APPDATA%\nearhost).
+// Windows, %APPDATA%\nearhost), as the core picks it.
 export async function findSocket() {
   const platform = window()?.platform;
   const [cmd, args] = configDirCommand(platform);
