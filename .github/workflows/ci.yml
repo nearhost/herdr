@@ -25,7 +25,6 @@ jobs:
   # The mod as Herdr loads it: `herdr-app check` with the current Herdr app for Linux,
   # downloaded and checksummed as Herdr's own installer does.
   check:
-    name: check (herdr-app)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
