@@ -3,18 +3,25 @@
 
 export const curlCommand = (platform) => (platform === "windows" ? "curl.exe" : "curl");
 
-// The command that prints the config dir's base: %APPDATA% on Windows, $XDG_CONFIG_HOME elsewhere.
+// The command that prints the config dir's base: $XDG_CONFIG_HOME, and on Windows %APPDATA% on
+// the next line, as the core picks between them.
 export function configDirCommand(platform) {
   return platform === "windows"
-    ? ["cmd", ["/d", "/c", "echo %APPDATA%"]]
+    ? ["cmd", ["/d", "/c", "echo %XDG_CONFIG_HOME%& echo %APPDATA%"]]
     : ["sh", ["-c", 'printf %s "$XDG_CONFIG_HOME"']];
 }
 
-// Where Nearhost keeps its control socket, given what configDirCommand printed.
+// An absolute Windows path: a drive letter's (C:\x) or a share's (\\server\x). cmd echoes an
+// unset variable's name, %XDG_CONFIG_HOME%, which isn't one.
+const windowsAbsolute = (p) => /^[A-Za-z]:[\\/]/.test(p) || /^[\\/]{2}[^\\/]/.test(p);
+
+// Where Nearhost keeps its control socket, given what configDirCommand printed. Like the core:
+// an absolute XDG_CONFIG_HOME wins, then %APPDATA% on Windows, ~/.config elsewhere.
 export function socketPath(platform, printed, home) {
   if (platform === "windows") {
-    const base = printed.trim() || `${home}\\AppData\\Roaming`;
-    return `${base}\\nearhost\\run\\control.sock`;
+    const base = printed.split(/\r?\n/).map((l) => l.trim()).find(windowsAbsolute)
+      ?? `${home}\\AppData\\Roaming`;
+    return `${base.replaceAll("/", "\\").replace(/\\+$/, "")}\\nearhost\\run\\control.sock`;
   }
   const dir = printed.startsWith("/") ? `${printed}/nearhost` : `${home}/.config/nearhost`;
   return `${dir}/run/control.sock`;

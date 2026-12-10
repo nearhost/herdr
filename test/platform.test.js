@@ -11,13 +11,32 @@ test("curl is curl.exe on Windows", () => {
   assert.equal(curlCommand("linux"), "curl");
 });
 test("the config dir is asked of cmd on Windows and sh elsewhere", () => {
-  assert.deepEqual(configDirCommand("windows"), ["cmd", ["/d", "/c", "echo %APPDATA%"]]);
+  assert.deepEqual(configDirCommand("windows"), ["cmd", ["/d", "/c", "echo %XDG_CONFIG_HOME%& echo %APPDATA%"]]);
   for (const p of ["macos", "linux"]) assert.deepEqual(configDirCommand(p), ["sh", ["-c", 'printf %s "$XDG_CONFIG_HOME"']]);
 });
 test("socketPath follows each platform's config dir", () => {
   assert.equal(socketPath("windows", "C:\\Users\\Ann Lee\\AppData\\Roaming\r\n", "C:\\Users\\Ann Lee"),
     "C:\\Users\\Ann Lee\\AppData\\Roaming\\nearhost\\run\\control.sock");
   assert.equal(socketPath("windows", "", "C:\\Users\\Ann"), "C:\\Users\\Ann\\AppData\\Roaming\\nearhost\\run\\control.sock");
+});
+test("on Windows an absolute XDG_CONFIG_HOME wins over %APPDATA%, as in the core", () => {
+  const home = "C:\\Users\\Ann";
+  const roaming = "C:\\Users\\Ann\\AppData\\Roaming\\nearhost\\run\\control.sock";
+  // Unset: cmd echoes the name.
+  assert.equal(socketPath("windows", "%XDG_CONFIG_HOME%\r\nC:\\Users\\Ann\\AppData\\Roaming\r\n", home), roaming);
+  assert.equal(socketPath("windows", "C:\\Users\\Ann\\.config\r\nC:\\Users\\Ann\\AppData\\Roaming", home),
+    "C:\\Users\\Ann\\.config\\nearhost\\run\\control.sock");
+  // Forward slashes, as Git for Windows users write it, and a trailing separator.
+  assert.equal(socketPath("windows", "C:/Users/Ann/.config/\r\nC:\\x", home), "C:\\Users\\Ann\\.config\\nearhost\\run\\control.sock");
+  assert.equal(socketPath("windows", "D:\\\r\nC:\\x", home), "D:\\nearhost\\run\\control.sock");
+  // A share.
+  assert.equal(socketPath("windows", "\\\\srv\\cfg\r\nC:\\x", home), "\\\\srv\\cfg\\nearhost\\run\\control.sock");
+  // Relative ones are ignored, as the core ignores them.
+  for (const rel of ["cfg", ".config", "\\cfg", "C:cfg"]) {
+    assert.equal(socketPath("windows", `${rel}\r\nC:\\Users\\Ann\\AppData\\Roaming`, home), roaming, rel);
+  }
+  // Neither set: the default folder.
+  assert.equal(socketPath("windows", "%XDG_CONFIG_HOME%\r\n%APPDATA%", home), roaming);
   for (const p of ["macos", "linux"]) {
     assert.equal(socketPath(p, "/x/cfg", "/h"), "/x/cfg/nearhost/run/control.sock");
     assert.equal(socketPath(p, "rel", "/h"), "/h/.config/nearhost/run/control.sock");
