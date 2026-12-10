@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/nearhost/herdr/compare/v0.2.0...v0.3.0) (2026-12-10)
+
+
+### Features
+
+* run the panel's commands in their Windows forms ([#18](https://github.com/nearhost/herdr/issues/18)) ([9a9502b](https://github.com/nearhost/herdr/commit/9a9502b1765e90c7fb01035df6867c6c18cebe2e))
+* start Nearhost from the path it recorded, for a nearhost Herdr can't find on PATH ([#19](https://github.com/nearhost/herdr/issues/19)) ([3a7321e](https://github.com/nearhost/herdr/commit/3a7321eb773c7f50a767735e24ba8799ee53573c))
+
 ## [0.2.0](https://github.com/nearhost/herdr/compare/v0.1.0...v0.2.0) (2026-12-09)
 
 
