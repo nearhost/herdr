@@ -100,23 +100,27 @@ version 0.19 or later.").
    fills in. Keep the suggested name ("Herdr on <short host name>") or change it, then press
    **Pair**.
 
-With a local core and a paired one, the header shows **This Mac** (**This computer** on Linux) and
-the other machine's name, and the panel remembers your choice. If the core you chose doesn't answer,
-the panel uses the other. Opening a project, the page or a document from the remote view signs your
-browser in as the same device with a one-time link, so you don't pair twice.
+With a local core and a paired one, the header shows **This Mac** (**This computer** on Linux and
+Windows) and the other machine's name, and the panel remembers your choice. If the core you chose
+doesn't answer, the panel uses the other. Opening a project, the page or a document from the remote
+view signs your browser in as the same device with a one-time link, so you don't pair twice.
 
 **What the panel keeps.** `~/.config/herdr-app/data/nearhost/remote.json` holds the core's address,
 this device's name, the machine's name and the token. `auth.header`, beside it, holds the same token
-for curl. Both files are readable only by you (0600), in a folder only you can open (0700). The
-token goes to curl from that file, never as an argument, and the panel never shows or logs it.
+for curl. On macOS and Linux both files are readable only by you (0600), in a folder only you can
+open (0700). On Windows the panel sets no permissions: the files rest on your profile's access
+list, which only you and administrators can read. The token goes to curl from that file, never as
+an argument, and the panel never shows or logs it.
 
 **Certificates.** The panel trusts what the system trusts. A core that makes its own certificates
 (`certificates: ca`, the default) needs its CA trusted on this machine first. Until then the panel
-says "This Mac doesn't trust Nearhost's certificate yet." and links to
+says "This Mac doesn't trust Nearhost's certificate yet." (**This computer** on Linux and Windows)
+and links to
 [how to trust it](https://nearhost.dev/docs/other-devices/certificates/).
 
 **Removed or forgotten.** If you remove the device on the other machine, the panel says "This Mac
-was removed from Nearhost on <machine>." with **Pair again**. To leave on purpose, choose
+was removed from Nearhost on <machine>." (**This computer** on Linux and Windows) with **Pair
+again**. To leave on purpose, choose
 **Forget <machine>** in the **⋯** menu, which offers it while that machine's view is shown. It
 removes the device on that core and the saved files here, and the panel switches to this computer's
 core. If the core can't be reached, the panel tells you to run `nearhost devices revoke "<name>"`
@@ -157,14 +161,16 @@ project's name, "Always allow" and the like), and Nearhost's page already asks t
 
 Herdr asks you to know this before you add a mod. This one:
 
-- **runs programs:** `curl` (to reach Nearhost), `sh` (once, to read `XDG_CONFIG_HOME`; on
-  Windows `cmd`, once, to read `%APPDATA%`), `nearhost -d` when you press Start Nearhost,
-  `nearhost update` when you click the version row, and `open`, `xdg-open` or `rundll32` (on
-  Windows) to open links;
+- **runs programs:** `curl` (to reach Nearhost), `hostname` (for this machine's name), `sh` (once,
+  to read `XDG_CONFIG_HOME`; on Windows `cmd`, once, to read `%APPDATA%`), `nearhost -d` when you
+  press Start Nearhost, `nearhost update` when you click the version row, and `open`, `xdg-open`
+  or `rundll32` (on Windows) to open links, and on Windows `cmd /c del` to remove the saved files
+  when you forget a machine;
 - **reaches the network only for the Nearhost core you paired with**, over HTTPS, and otherwise
   only Nearhost's local control socket;
-- **stores that core's token** in a file only you can read, and reads no other files outside its
-  own folder.
+- **stores that core's token** in a file only you can read (on Windows, one that your profile's
+  access list limits to you and administrators), and reads no other
+  files outside its own folder.
 
 ## Develop
 
