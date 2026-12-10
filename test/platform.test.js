@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   curlCommand, configDirCommand, socketPath, hostnameCommand, openCommand, removeCommand,
   privateDirCommands, privateFileCommands, displayPath, displayName, nativePath, nearhostCommand,
+  withNearhost,
 } from "../mods/nearhost/platform.js";
 
 test("curl is curl.exe on Windows", () => {
@@ -92,4 +93,34 @@ test("nearhostCommand is the recorded path, trimmed, else nearhost", () => {
   assert.equal(nearhostCommand(""), "nearhost");
   assert.equal(nearhostCommand("  \r\n"), "nearhost");
   assert.equal(nearhostCommand("C:\\Users\\Ann Lee\\nearhost.exe\r\n"), "C:\\Users\\Ann Lee\\nearhost.exe");
+});
+
+test("withNearhost uses the recorded program when it starts", async () => {
+  const tried = [];
+  const r = await withNearhost("/opt/nearhost", async (p) => { tried.push(p); return p; });
+  assert.equal(r, "/opt/nearhost");
+  assert.deepEqual(tried, ["/opt/nearhost"]);
+});
+test("withNearhost tries the bare name once when the recorded program can't start", async () => {
+  const tried = [];
+  const r = await withNearhost("/gone/nearhost", async (p) => {
+    tried.push(p);
+    if (p !== "nearhost") throw new Error("No such file or directory (os error 2)");
+    return { code: 0 };
+  });
+  assert.deepEqual(r, { code: 0 });
+  assert.deepEqual(tried, ["/gone/nearhost", "nearhost"]);
+});
+test("withNearhost reports the bare name's failure, and doesn't retry it", async () => {
+  const tried = [];
+  await assert.rejects(withNearhost("/gone/nearhost", async (p) => { tried.push(p); throw new Error(`no ${p}`); }), /no nearhost/);
+  assert.deepEqual(tried, ["/gone/nearhost", "nearhost"]);
+  tried.length = 0;
+  await assert.rejects(withNearhost("nearhost", async (p) => { tried.push(p); throw new Error("no"); }));
+  assert.deepEqual(tried, ["nearhost"]);
+});
+test("withNearhost doesn't start a second nearhost after a timeout", async () => {
+  const tried = [];
+  await assert.rejects(withNearhost("/opt/nearhost", async (p) => { tried.push(p); throw new Error("timed out after 30s"); }));
+  assert.deepEqual(tried, ["/opt/nearhost"]);
 });

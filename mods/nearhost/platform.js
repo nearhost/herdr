@@ -72,3 +72,15 @@ export function displayName(p) {
 // What to run for Nearhost: the path the core recorded (npm under fnm on Windows isn't on
 // Herdr's PATH), else the bare name.
 export const nearhostCommand = (recorded) => (recorded ?? "").trim() || "nearhost";
+
+// Runs attempt(program), and once more with the bare name when the recorded program can't start
+// (attempt rejects, as exec does for a program an upgrade moved or removed), so a stale record
+// is never worse than none. A timeout means it started, so it isn't tried again.
+export async function withNearhost(program, attempt) {
+  try {
+    return await attempt(program);
+  } catch (e) {
+    if (program === "nearhost" || /timed? ?out/i.test(String(e?.message ?? e))) throw e;
+    return attempt("nearhost");
+  }
+}
