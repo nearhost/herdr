@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/nearhost/herdr/compare/v0.3.0...v0.3.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* Windows follow-ups: PATH fallback and XDG_CONFIG_HOME ([#23](https://github.com/nearhost/herdr/issues/23)) ([895ca75](https://github.com/nearhost/herdr/commit/895ca752b737f49e2914b723650744230e3e6919))
+
 ## [0.3.0](https://github.com/nearhost/herdr/compare/v0.2.0...v0.3.0) (2026-12-10)
 
 
