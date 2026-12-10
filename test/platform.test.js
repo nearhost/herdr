@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   curlCommand, configDirCommand, socketPath, hostnameCommand, openCommand, removeCommand,
   privateDirCommands, privateFileCommands, displayPath, displayName, nativePath, nearhostCommand,
-  withNearhost,
+  startFailed, withNearhost,
 } from "../mods/nearhost/platform.js";
 
 test("curl is curl.exe on Windows", () => {
@@ -113,7 +113,8 @@ test("withNearhost tries the bare name once when the recorded program can't star
 });
 test("withNearhost reports the bare name's failure, and doesn't retry it", async () => {
   const tried = [];
-  await assert.rejects(withNearhost("/gone/nearhost", async (p) => { tried.push(p); throw new Error(`no ${p}`); }), /no nearhost/);
+  await assert.rejects(withNearhost("/gone/nearhost", async (p) => { tried.push(p); throw new Error(`cannot start ${p}: program not found`); }),
+    /cannot start nearhost/);
   assert.deepEqual(tried, ["/gone/nearhost", "nearhost"]);
   tried.length = 0;
   await assert.rejects(withNearhost("nearhost", async (p) => { tried.push(p); throw new Error("no"); }));
@@ -123,4 +124,38 @@ test("withNearhost doesn't start a second nearhost after a timeout", async () =>
   const tried = [];
   await assert.rejects(withNearhost("/opt/nearhost", async (p) => { tried.push(p); throw new Error("timed out after 30s"); }));
   assert.deepEqual(tried, ["/opt/nearhost"]);
+});
+test("withNearhost doesn't retry a rejection it can't place", async () => {
+  const tried = [];
+  await assert.rejects(withNearhost("/opt/nearhost", async (p) => { tried.push(p); throw new Error("the machine is unreachable"); }));
+  assert.deepEqual(tried, ["/opt/nearhost"]);
+});
+test("startFailed recognises a program that never started", () => {
+  for (const msg of [
+    "cannot start /gone/nearhost: program not found",
+    "cannot start sh: program not found",
+    "No such file or directory (os error 2)",
+    "The system cannot find the file specified. (os error 2)",
+    "The system cannot find the path specified. (os error 3)",
+    "%1 is not a valid Win32 application. (os error 193)",
+    "spawn /gone/nearhost ENOENT",
+  ]) {
+    assert.equal(startFailed(new Error(msg)), true, msg);
+    assert.equal(startFailed(msg), true, `${msg} (a string)`);
+  }
+});
+test("startFailed never counts a timeout or an unknown rejection as a start failure", () => {
+  for (const msg of [
+    "timed out after 30000 ms",
+    "exec timed out",
+    "operation timed out",
+    "deadline has elapsed",
+    "timeout: nearhost not found after 30s",
+    "the machine is unreachable",
+    "Permission denied (os error 13)",
+    "os error 23",
+    "",
+  ]) assert.equal(startFailed(new Error(msg)), false, msg);
+  assert.equal(startFailed(undefined), false);
+  assert.equal(startFailed(null), false);
 });

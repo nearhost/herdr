@@ -73,14 +73,29 @@ export function displayName(p) {
 // Herdr's PATH), else the bare name.
 export const nearhostCommand = (recorded) => (recorded ?? "").trim() || "nearhost";
 
+// Whether exec's rejection says the program never started. exec also rejects on a timeout, when
+// the program did start, and Herdr doesn't document either message, so this names the start
+// failures it can recognise and nothing else: Herdr's own "cannot start <program>: program not
+// found" (its Files mod matches that text), and the OS's "not found" errors (ENOENT; Windows'
+// file and path not found, 2 and 3, and "not a valid Win32 application", 193). Anything that
+// mentions a timeout counts as started, whatever else it says.
+export function startFailed(e) {
+  const text = String(e?.message ?? e ?? "");
+  if (/timed? ?out|timeout|elapsed/i.test(text)) return false;
+  return /cannot start|program not found|no such file|cannot find|not found|ENOENT|os error (2|3|193)\b|not a valid win32/i
+    .test(text);
+}
+
 // Runs attempt(program), and once more with the bare name when the recorded program can't start
 // (attempt rejects, as exec does for a program an upgrade moved or removed), so a stale record
-// is never worse than none. A timeout means it started, so it isn't tried again.
+// is never worse than none. Only a start failure startFailed recognises is retried: after a
+// timeout, or any rejection it can't place, the recorded program may be running, and a second
+// `nearhost -d` mustn't race it.
 export async function withNearhost(program, attempt) {
   try {
     return await attempt(program);
   } catch (e) {
-    if (program === "nearhost" || /timed? ?out/i.test(String(e?.message ?? e))) throw e;
+    if (program === "nearhost" || !startFailed(e)) throw e;
     return attempt("nearhost");
   }
 }
