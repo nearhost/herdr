@@ -6,10 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
-  # The mod as Herdr loads it: the log's unit tests, then `herdr-app check` with the current
-  # Herdr app for Linux, downloaded and checksummed as Herdr's own installer does.
-  check:
-    runs-on: ubuntu-latest
+  # The mod's logic tests, on the systems the panel runs on. They are pure: strings in, strings
+  # out, with no files, sockets or programs.
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -17,6 +22,13 @@ jobs:
           node-version-file: .nvmrc
       - name: Test the mod's logic
         run: node --test test/
+  # The mod as Herdr loads it: `herdr-app check` with the current Herdr app for Linux,
+  # downloaded and checksummed as Herdr's own installer does.
+  check:
+    name: check (herdr-app)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download Herdr
         id: herdr
         run: |
