@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   curlCommand, configDirCommand, socketPath, hostnameCommand, openCommand, removeCommand,
-  privateDirCommands, privateFileCommands, displayPath, displayName, nativePath,
+  privateDirCommands, privateFileCommands, displayPath, displayName, nativePath, nearhostCommand,
 } from "../mods/nearhost/platform.js";
 
 test("curl is curl.exe on Windows", () => {
@@ -67,4 +67,10 @@ test("nativePath uses backslashes only on Windows", () => {
   assert.equal(nativePath("windows", "C:/Users/ecs/.config/x"), "C:\\Users\\ecs\\.config\\x");
   assert.equal(nativePath("macos", "/a/b"), "/a/b");
   assert.equal(nativePath("linux", "/a/b"), "/a/b");
+});
+test("nearhostCommand is the recorded path, trimmed, else nearhost", () => {
+  assert.equal(nearhostCommand(null), "nearhost");
+  assert.equal(nearhostCommand(""), "nearhost");
+  assert.equal(nearhostCommand("  \r\n"), "nearhost");
+  assert.equal(nearhostCommand("C:\\Users\\Ann Lee\\nearhost.exe\r\n"), "C:\\Users\\Ann Lee\\nearhost.exe");
 });

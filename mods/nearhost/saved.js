@@ -2,12 +2,18 @@
 // in both, so the folder is made 0700 before either file is written and both are 0600.
 import { appHome, exec, readTextFile, window, writeTextFile } from "herdr";
 import { readFile } from "fs/promises";
-import { nativePath, privateDirCommands, privateFileCommands, removeCommand } from "./platform.js";
+import { nativePath, nearhostCommand, privateDirCommands, privateFileCommands, removeCommand } from "./platform.js";
 
 const platform = () => window()?.platform;
 // Paths that reach exec (del, curl's -H @file) are native: cmd treats "/" as a switch.
 export const dataDir = () => nativePath(platform(), `${appHome()}/data/nearhost`);
 export const headerPath = () => nativePath(platform(), `${dataDir()}/auth.header`);
+// The program to run for Nearhost, read fresh each time: the core rewrites nearhost-path.
+// A missing or unreadable file means the bare name.
+export async function nearhostProgram() {
+  const recorded = await readTextFile(nativePath(platform(), `${dataDir()}/nearhost-path`)).catch(() => null);
+  return nearhostCommand(recorded);
+}
 const savedPath = () => nativePath(platform(), `${dataDir()}/remote.json`);
 
 const remove = (...paths) => exec(...removeCommand(platform(), paths));

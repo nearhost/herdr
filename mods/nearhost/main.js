@@ -21,7 +21,7 @@ import {
 } from "herdr";
 import { findSocket, localCore, problemText } from "./api.js";
 import { chooseCore, deviceName, documentPath, machineLabel, onNetworkPage, pairRequest, parsePairInput } from "./remote.js";
-import { forget, loadSaved } from "./saved.js";
+import { forget, loadSaved, nearhostProgram } from "./saved.js";
 import { pairWith, remoteCore } from "./transport.js";
 import { forgetNotice, forgetPath, remoteFailure } from "./wire.js";
 import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted, who } from "./log.js";
@@ -470,7 +470,7 @@ export default class Nearhost extends View {
     this.busy.core = true;
     cx.notify();
     cx.spawn(async (cx) => {
-      const r = await exec("nearhost", ["-d"], { timeout: 30000 }).catch((e) => ({ code: -1, stderr: String(e) }));
+      const r = await nearhostProgram().then((program) => exec(program, ["-d"], { timeout: 30000 })).catch((e) => ({ code: -1, stderr: String(e) }));
       delete this.busy.core;
       if (r.code !== 0) notify({ title: "Nearhost didn't start", body: (r.stderr || r.stdout || "").trim().slice(0, 300), level: "error" });
       await this.refresh();
@@ -661,7 +661,7 @@ export default class Nearhost extends View {
         .child("Start it in the background, or open its terminal interface in a new tab."))
       .child(h_flex().gap(8)
         .child(this.button(t, "nh-start", this.busy.core ? "Starting…" : "Start Nearhost", (cx) => this.startCore(cx), { primary: true }))
-        .child(this.button(t, "nh-start-ui", "Open in a tab", () => run("tab.new", { name: "nearhost", argv: ["nearhost"] }))))
+        .child(this.button(t, "nh-start-ui", "Open in a tab", () => nearhostProgram().then((program) => run("tab.new", { name: "nearhost", argv: [program] })))))
       .child(div().h(1).bg(t.border))
       .child(this.connectForm(t, { cancel: false }));
   }
@@ -732,7 +732,7 @@ export default class Nearhost extends View {
         mark: svg(ICON("arrow-up-circle")).size(12).flex_none().text_color(t.accent),
         name: `Version ${info.version ?? "?"}`, tail: `${update} available`, tailColor: t.accent,
         tooltip: "Run nearhost update in a new tab",
-        onClick: () => run("tab.new", { name: "nearhost update", argv: ["nearhost", "update"] }),
+        onClick: () => nearhostProgram().then((program) => run("tab.new", { name: "nearhost update", argv: [program, "update"] })),
       })
       : this.row(t, "nh-version", {
         mark: div(), name: `Version ${info.version ?? "?"}`,

@@ -61,3 +61,7 @@ export function displayName(p) {
   const last = shown.split(/[\\/]/).filter(Boolean).pop() ?? shown;
   return /^[A-Za-z]:$/.test(last) ? `${last}\\` : last;
 }
+
+// What to run for Nearhost: the path the core recorded (npm under fnm on Windows isn't on
+// Herdr's PATH), else the bare name.
+export const nearhostCommand = (recorded) => (recorded ?? "").trim() || "nearhost";
