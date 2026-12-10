@@ -482,14 +482,25 @@ export default class Nearhost extends View {
   // Runs nearhost with args in a new tab. tab.new can't say the program didn't start, so the
   // program is tried first (--version); when neither it nor the bare name starts here, the tab
   // gets the bare name, which the tab's shell may still find on its own PATH.
-  nearhostTab(name, args) {
-    withNearhostProgram(async (program) => {
-      await exec(program, ["--version"], { timeout: 10000 });
-      return program;
-    })
-      .catch(() => "nearhost")
-      .then((program) => run("tab.new", { name, argv: [program, ...args] }))
-      .catch((e) => notify({ title: "Nearhost", body: `Couldn't open ${name}: ${String(e?.message ?? e)}`, level: "error" }));
+  // One at a time (busy.tab): a second click while the check runs would open a second tab.
+  nearhostTab(cx, name, args) {
+    if (this.busy.tab) return;
+    this.busy.tab = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const program = await withNearhostProgram(async (program) => {
+          await exec(program, ["--version"], { timeout: 10000 });
+          return program;
+        }).catch(() => "nearhost");
+        await run("tab.new", { name, argv: [program, ...args] });
+      } catch (e) {
+        notify({ title: "Nearhost", body: `Couldn't open ${name}: ${String(e?.message ?? e)}`, level: "error" });
+      } finally {
+        delete this.busy.tab;
+        cx.notify();
+      }
+    });
   }
 
   // ---------------------------------------------------------------- building blocks
@@ -564,7 +575,7 @@ export default class Nearhost extends View {
       .hover((s) => s.bg(t.hover))
       .on_hover((h, cx) => this.setHover(id, h, cx))
       .when(Boolean(tooltip), (el) => el.tooltip(tooltip))
-      .when(Boolean(onClick), (el) => el.cursor_pointer().on_click(() => onClick()))
+      .when(Boolean(onClick), (el) => el.cursor_pointer().on_click((_e, cx) => onClick(cx)))
       .child(line)
       .when(Boolean(below), (el) => el.child(below));
   }
@@ -675,7 +686,7 @@ export default class Nearhost extends View {
         .child("Start it in the background, or open its terminal interface in a new tab."))
       .child(h_flex().gap(8)
         .child(this.button(t, "nh-start", this.busy.core ? "Starting…" : "Start Nearhost", (cx) => this.startCore(cx), { primary: true }))
-        .child(this.button(t, "nh-start-ui", "Open in a tab", () => this.nearhostTab("nearhost", []))))
+        .child(this.button(t, "nh-start-ui", "Open in a tab", (cx) => this.nearhostTab(cx, "nearhost", []), { busy: Boolean(this.busy.tab) })))
       .child(div().h(1).bg(t.border))
       .child(this.connectForm(t, { cancel: false }));
   }
@@ -746,7 +757,7 @@ export default class Nearhost extends View {
         mark: svg(ICON("arrow-up-circle")).size(12).flex_none().text_color(t.accent),
         name: `Version ${info.version ?? "?"}`, tail: `${update} available`, tailColor: t.accent,
         tooltip: "Run nearhost update in a new tab",
-        onClick: () => this.nearhostTab("nearhost update", ["update"]),
+        onClick: (cx) => this.nearhostTab(cx, "nearhost update", ["update"]),
       })
       : this.row(t, "nh-version", {
         mark: div(), name: `Version ${info.version ?? "?"}`,
