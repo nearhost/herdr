@@ -4,10 +4,11 @@
 import { exec, window } from "herdr";
 import { classify, curlArgs, curlFailure, pairOutcome, parseEvents } from "./wire.js";
 import { headerPath, save } from "./saved.js";
+import { curlCommand } from "./platform.js";
 
 async function run(args, timeout) {
   try {
-    return await exec("curl", args, { timeout: (timeout + 2) * 1000 });
+    return await exec(curlCommand(window()?.platform), args, { timeout: (timeout + 2) * 1000 });
   } catch (e) {
     return { code: 7, stdout: "", stderr: String(e?.message ?? e) };
   }

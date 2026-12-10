@@ -1,0 +1,70 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  curlCommand, configDirCommand, socketPath, hostnameCommand, openCommand, removeCommand,
+  privateDirCommands, privateFileCommands, displayPath, displayName, nativePath,
+} from "../mods/nearhost/platform.js";
+
+test("curl is curl.exe on Windows", () => {
+  assert.equal(curlCommand("windows"), "curl.exe");
+  assert.equal(curlCommand("macos"), "curl");
+  assert.equal(curlCommand("linux"), "curl");
+});
+test("the config dir is asked of cmd on Windows and sh elsewhere", () => {
+  assert.deepEqual(configDirCommand("windows"), ["cmd", ["/d", "/c", "echo %APPDATA%"]]);
+  for (const p of ["macos", "linux"]) assert.deepEqual(configDirCommand(p), ["sh", ["-c", 'printf %s "$XDG_CONFIG_HOME"']]);
+});
+test("socketPath follows each platform's config dir", () => {
+  assert.equal(socketPath("windows", "C:\\Users\\Ann Lee\\AppData\\Roaming\r\n", "C:\\Users\\Ann Lee"),
+    "C:\\Users\\Ann Lee\\AppData\\Roaming\\nearhost\\run\\control.sock");
+  assert.equal(socketPath("windows", "", "C:\\Users\\Ann"), "C:\\Users\\Ann\\AppData\\Roaming\\nearhost\\run\\control.sock");
+  for (const p of ["macos", "linux"]) {
+    assert.equal(socketPath(p, "/x/cfg", "/h"), "/x/cfg/nearhost/run/control.sock");
+    assert.equal(socketPath(p, "rel", "/h"), "/h/.config/nearhost/run/control.sock");
+    assert.equal(socketPath(p, "", "/h"), "/h/.config/nearhost/run/control.sock");
+  }
+});
+test("hostname", () => {
+  assert.deepEqual(hostnameCommand("windows"), ["hostname", []]);
+  assert.deepEqual(hostnameCommand("macos"), ["hostname", ["-s"]]);
+  assert.deepEqual(hostnameCommand("linux"), ["hostname", ["-s"]]);
+});
+test("opening a link", () => {
+  assert.deepEqual(openCommand("macos", "u"), ["open", ["u"]]);
+  assert.deepEqual(openCommand("linux", "u"), ["xdg-open", ["u"]]);
+  assert.deepEqual(openCommand("windows", "https://x.test/auth?link=a&b=c"),
+    ["rundll32", ["url.dll,FileProtocolHandler", "https://x.test/auth?link=a&b=c"]]);
+});
+test("removal", () => {
+  const paths = ["C:\\a b\\remote.json", "C:\\a b\\auth.header"];
+  assert.deepEqual(removeCommand("windows", paths), ["cmd", ["/d", "/c", "del", "/f", "/q", ...paths]]);
+  assert.deepEqual(removeCommand("macos", ["/a", "/b"]), ["rm", ["-f", "/a", "/b"]]);
+  assert.deepEqual(removeCommand("linux", ["/a"]), ["rm", ["-f", "/a"]]);
+});
+test("private folders and files", () => {
+  assert.deepEqual(privateDirCommands("windows", "C:\\d"), []);
+  for (const p of ["macos", "linux"]) {
+    assert.deepEqual(privateDirCommands(p, "/d"), [["mkdir", ["-m", "700", "-p", "/d"]], ["chmod", ["700", "/d"]]]);
+    assert.deepEqual(privateFileCommands(p, "/f"), [["chmod", ["600", "/f"]]]);
+  }
+  assert.deepEqual(privateFileCommands("windows", "C:\\f"), []);
+});
+test("displayPath turns the API's /C:/x into a Windows path", () => {
+  assert.equal(displayPath("/C:/x/y"), "C:\\x\\y");
+  assert.equal(displayPath("/C:"), "C:\\");
+  assert.equal(displayPath("/C:/"), "C:\\");
+  assert.equal(displayPath("/home/ann/x"), "/home/ann/x");
+  assert.equal(displayPath("/"), "/");
+});
+test("displayName is the last folder of the shown path", () => {
+  assert.equal(displayName("/C:/x/y"), "y");
+  assert.equal(displayName("/C:"), "C:\\");
+  assert.equal(displayName("/C:/"), "C:\\");
+  assert.equal(displayName("/home/ann/x"), "x");
+  assert.equal(displayName("/"), "/");
+});
+test("nativePath uses backslashes only on Windows", () => {
+  assert.equal(nativePath("windows", "C:/Users/ecs/.config/x"), "C:\\Users\\ecs\\.config\\x");
+  assert.equal(nativePath("macos", "/a/b"), "/a/b");
+  assert.equal(nativePath("linux", "/a/b"), "/a/b");
+});

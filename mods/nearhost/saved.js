@@ -1,11 +1,16 @@
 // The paired remote core: remote.json and, beside it, auth.header for curl. The token lives
 // in both, so the folder is made 0700 before either file is written and both are 0600.
-import { exec, home, readTextFile, writeTextFile } from "herdr";
+import { appHome, exec, readTextFile, window, writeTextFile } from "herdr";
 import { readFile } from "fs/promises";
+import { nativePath, privateDirCommands, privateFileCommands, removeCommand } from "./platform.js";
 
-export const dataDir = () => `${home()}/.config/herdr-app/data/nearhost`;
-export const headerPath = () => `${dataDir()}/auth.header`;
-const savedPath = () => `${dataDir()}/remote.json`;
+const platform = () => window()?.platform;
+// Paths that reach exec (del, curl's -H @file) are native: cmd treats "/" as a switch.
+export const dataDir = () => nativePath(platform(), `${appHome()}/data/nearhost`);
+export const headerPath = () => nativePath(platform(), `${dataDir()}/auth.header`);
+const savedPath = () => nativePath(platform(), `${dataDir()}/remote.json`);
+
+const remove = (...paths) => exec(...removeCommand(platform(), paths));
 
 // Runs a command and throws when it fails: exec resolves on a non-zero exit too.
 async function must(cmd, args) {
@@ -19,10 +24,10 @@ async function writePrivate(path, text) {
   // with the umask's mode, so the folder's 0700 covers the moment before chmod.
   await writeTextFile(path, text, await readTextFile(path));
   try {
-    await must("chmod", ["600", path]);
+    for (const [cmd, args] of privateFileCommands(platform(), path)) await must(cmd, args);
   } catch (e) {
     // A file that holds the token and isn't 0600 doesn't stay.
-    await exec("rm", ["-f", path]).catch(() => {});
+    await remove(path).catch(() => {});
     throw e;
   }
 }
@@ -37,8 +42,7 @@ export async function loadSaved() {
 
 export async function save(saved) {
   const dir = dataDir();
-  await must("mkdir", ["-m", "700", "-p", dir]);
-  await must("chmod", ["700", dir]);
+  for (const [cmd, args] of privateDirCommands(platform(), dir)) await must(cmd, args);
   await writePrivate(headerPath(), `Authorization: Bearer ${saved.token}\n`);
   try {
     await writePrivate(savedPath(), JSON.stringify({
@@ -46,11 +50,11 @@ export async function save(saved) {
     }));
   } catch (e) {
     // Half a pairing is none: whatever was saved goes too.
-    await exec("rm", ["-f", savedPath(), headerPath()]).catch(() => {});
+    await remove(savedPath(), headerPath()).catch(() => {});
     throw e;
   }
 }
 
 export async function forget() {
-  await exec("rm", ["-f", savedPath(), headerPath()]);
+  await remove(savedPath(), headerPath());
 }
