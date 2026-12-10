@@ -1,18 +1,20 @@
 // Nearhost's control API: JSON over HTTP on a Unix socket that only this user can reach.
 // Herdr mods can't open sockets, so every call goes through curl.
 import { exec, home, window } from "herdr";
+import { configDirCommand, curlCommand, socketPath } from "./platform.js";
 import { machineLabel } from "./remote.js";
 import { parseEvents, tlsText } from "./wire.js";
 
 const HOST = "http://nearhost";
 
 // Where Nearhost keeps its control socket: <config dir>/run/control.sock, with the config dir
-// at $XDG_CONFIG_HOME/nearhost when that is absolute and ~/.config/nearhost otherwise.
+// at $XDG_CONFIG_HOME/nearhost when that is absolute and ~/.config/nearhost otherwise (on
+// Windows, %APPDATA%\nearhost).
 export async function findSocket() {
-  const r = await exec("sh", ["-c", 'printf %s "$XDG_CONFIG_HOME"']).catch(() => null);
-  const xdg = r?.stdout?.trim() ?? "";
-  const dir = xdg.startsWith("/") ? `${xdg}/nearhost` : `${home()}/.config/nearhost`;
-  return `${dir}/run/control.sock`;
+  const platform = window()?.platform;
+  const [cmd, args] = configDirCommand(platform);
+  const r = await exec(cmd, args).catch(() => null);
+  return socketPath(platform, r?.stdout?.trim() ?? "", home());
 }
 
 // One request. Resolves with { ok, status, body } (body parsed as JSON when it is JSON), or
@@ -24,7 +26,7 @@ export async function call(socket, method, path, { body, timeout = 5 } = {}) {
   args.push(`${HOST}${path}`);
   let r;
   try {
-    r = await exec("curl", args, { timeout: (timeout + 2) * 1000 });
+    r = await exec(curlCommand(window()?.platform), args, { timeout: (timeout + 2) * 1000 });
   } catch (e) {
     return { ok: false, down: true, error: String(e?.message ?? e) };
   }
@@ -44,7 +46,7 @@ export async function call(socket, method, path, { body, timeout = 5 } = {}) {
 export async function eventsAfter(socket, after) {
   let r;
   try {
-    r = await exec("curl", ["-sN", "--max-time", "0.5", "--unix-socket", socket,
+    r = await exec(curlCommand(window()?.platform), ["-sN", "--max-time", "0.5", "--unix-socket", socket,
       `${HOST}/v1/events?after=${after}`], { timeout: 3000 });
   } catch {
     return [];

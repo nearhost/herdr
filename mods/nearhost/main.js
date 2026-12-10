@@ -25,6 +25,7 @@ import { forget, loadSaved } from "./saved.js";
 import { pairWith, remoteCore } from "./transport.js";
 import { forgetNotice, forgetPath, remoteFailure } from "./wire.js";
 import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted, who } from "./log.js";
+import { displayName, hostnameCommand, openCommand } from "./platform.js";
 
 const ICON = (name) => `mods/nearhost/icons/${name}.svg`;
 const SIDEBAR_ICON = "mods/workspace-chrome/sidebar.svg";
@@ -44,7 +45,6 @@ const ago = (iso) => {
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
 };
-const basename = (p) => p.split("/").filter(Boolean).pop() ?? p;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const bare = (url) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
@@ -103,7 +103,8 @@ export default class Nearhost extends View {
     });
     if (checking()) return;
     cx.spawn(async (cx) => {
-      const r = await exec("hostname", ["-s"]).catch(() => null);
+      const [hostCmd, hostArgs] = hostnameCommand(window()?.platform);
+      const r = await exec(hostCmd, hostArgs).catch(() => null);
       this.hostname = r?.code === 0 ? r.stdout.trim() : "";
       if (!this.name.value()) this.name.set_value(deviceName(this.hostname));
       cx.notify();
@@ -370,8 +371,8 @@ export default class Nearhost extends View {
   // Opens an address in the browser as it is. `shown` is what an error names: never a
   // signed-in link.
   launch(url, shown = url) {
-    const opener = window()?.platform === "macos" ? "open" : "xdg-open";
-    exec(opener, [url]).catch(() => notify({ title: "Nearhost", body: `Couldn't open ${shown}`, level: "error" }));
+    const [opener, args] = openCommand(window()?.platform, url);
+    exec(opener, args).catch(() => notify({ title: "Nearhost", body: `Couldn't open ${shown}`, level: "error" }));
   }
 
   isRemote() {
@@ -824,7 +825,7 @@ export default class Nearhost extends View {
         .on_click((_e, cx) => openTree(d, cx))
         .child(div().pt(3).child(this.slot(svg(ICON("file-text")).size(12).text_color(t.dim))))
         .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().truncate().text_size(13).text_color(t.foreground).child(latest ? basename(latest.Path) : basename(d.Root)))
+          .child(div().truncate().text_size(13).text_color(t.foreground).child(latest ? displayName(latest.Path) : displayName(d.Root)))
           .child(div().truncate().text_size(11.5).text_color(t.dim)
             .child(`${who(d.Requester)} on ${d.Server}${docs.length > 1 ? `, ${docs.length} documents` : ""}`)));
     });

@@ -1,0 +1,63 @@
+// The commands that differ by OS, as pure functions of window().platform ("macos", "linux" or
+// "windows"), so node --test can load them without Herdr.
+
+export const curlCommand = (platform) => (platform === "windows" ? "curl.exe" : "curl");
+
+// The command that prints the config dir's base: %APPDATA% on Windows, $XDG_CONFIG_HOME elsewhere.
+export function configDirCommand(platform) {
+  return platform === "windows"
+    ? ["cmd", ["/d", "/c", "echo %APPDATA%"]]
+    : ["sh", ["-c", 'printf %s "$XDG_CONFIG_HOME"']];
+}
+
+// Where Nearhost keeps its control socket, given what configDirCommand printed.
+export function socketPath(platform, printed, home) {
+  if (platform === "windows") {
+    const base = printed.trim() || `${home}\\AppData\\Roaming`;
+    return `${base}\\nearhost\\run\\control.sock`;
+  }
+  const dir = printed.startsWith("/") ? `${printed}/nearhost` : `${home}/.config/nearhost`;
+  return `${dir}/run/control.sock`;
+}
+
+export const hostnameCommand = (platform) => ["hostname", platform === "windows" ? [] : ["-s"]];
+
+export function openCommand(platform, url) {
+  if (platform === "macos") return ["open", [url]];
+  // rundll32, not `cmd /c start`: cmd would cut the URL at an &.
+  if (platform === "windows") return ["rundll32", ["url.dll,FileProtocolHandler", url]];
+  return ["xdg-open", [url]];
+}
+
+export function removeCommand(platform, paths) {
+  return platform === "windows"
+    ? ["cmd", ["/d", "/c", "del", "/f", "/q", ...paths]]
+    : ["rm", ["-f", ...paths]];
+}
+
+// The folder is made by writeTextFile on Windows, and its ACL already keeps others out.
+export function privateDirCommands(platform, dir) {
+  return platform === "windows" ? [] : [["mkdir", ["-m", "700", "-p", dir]], ["chmod", ["700", dir]]];
+}
+
+export function privateFileCommands(platform, path) {
+  return platform === "windows" ? [] : [["chmod", ["600", path]]];
+}
+
+// A path as it goes to exec: cmd treats "/" as a switch, so Windows gets backslashes.
+export const nativePath = (platform, p) => (platform === "windows" ? p.replaceAll("/", "\\") : p);
+
+// The API sends a Windows server's paths as /C:/x/y.
+export function displayPath(p) {
+  const m = /^\/([A-Za-z]:)(\/.*)?$/.exec(p);
+  if (!m) return p;
+  const rest = (m[2] ?? "").replaceAll("/", "\\");
+  return rest === "\\" || rest === "" ? `${m[1]}\\` : `${m[1]}${rest}`;
+}
+
+// The last folder of a path as shown: "y" for /C:/x/y, "C:\" for a drive root.
+export function displayName(p) {
+  const shown = displayPath(p);
+  const last = shown.split(/[\\/]/).filter(Boolean).pop() ?? shown;
+  return /^[A-Za-z]:$/.test(last) ? `${last}\\` : last;
+}
