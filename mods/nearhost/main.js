@@ -313,14 +313,9 @@ export default class Nearhost extends View {
     this.state = state.body;
     if (!changed) return;
 
-    const [status, page] = await Promise.all([
-      core.call("GET", "/v1/status"),
-      // A remote core's page is its network address, in the status.
-      this.page || core.kind === "remote" ? null : core.call("GET", "/v1/page"),
-    ]);
+    const status = await core.call("GET", "/v1/status");
     if (core !== this.core) return;
     if (status.ok) this.status = status.body;
-    if (page?.ok) this.page = page.body?.url ?? null;
 
     // A core that restarted counts from 0 again, and its log starts again.
     if (again || seq < this.seq) { this.seq = 0; this.log = []; }
@@ -329,16 +324,23 @@ export default class Nearhost extends View {
     // Envelopes without a time of their own are stamped when they arrive; the history read at
     // start has no such time, so it shows none.
     const now = this.started ? new Date().toISOString() : null;
+    let stalePage = !this.page;
     for (const env of envs) {
       if (env.seq <= this.seq) continue;
       this.seq = env.seq;
-      if (env.kind === "reset" || env.kind === "config") this.page = null;
+      if (env.kind === "reset" || env.kind === "config") stalePage = true;
       if (env.kind === "approval" && this.started) this.announce(env);
       const line = logLine(env, now);
       if (line) this.log.unshift(line);
     }
     this.log.length = Math.min(this.log.length, LOG_KEEP);
     this.started = true;
+
+    // Asked after the envelopes, as one of them can change it; the old address serves meanwhile. A
+    // remote core's page is its network address, in the status.
+    if (!stalePage || core.kind === "remote") return;
+    const page = await core.call("GET", "/v1/page");
+    if (core === this.core) this.page = page.ok ? page.body?.url ?? null : null;
   }
 
   announce(env) {

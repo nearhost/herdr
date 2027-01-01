@@ -101,7 +101,7 @@ same padding): a grey dot and "Nearhost isn't running" in 13px medium, a line of
   (read once with `exec("sh", ["-c", 'printf %s "$XDG_CONFIG_HOME"'])`), else
   `~/.config/nearhost/run/control.sock`. curl exit 7 means Nearhost isn't running.
 - Nearhost API v1: `GET /v1/state` every tick; when its `seq` changed, `GET /v1/status`
-  (`approvals`, `update`, project URLs), `GET /v1/page` (once; the keyed page URL) and
+  (`approvals`, `update`, project URLs), `GET /v1/page` (once, and again after a `reset` or `config`; the keyed page URL) and
   `GET /v1/events?after=<last seq>` with `curl -N --max-time 0.5`, parsing each `data:` line as
   an envelope (`event`, `shown`, `opened`, `approval` become log lines). Actions:
   `POST /v1/projects/{name}/start|stop`, `POST /v1/servers/{name}/connect|reconnect|disconnect`,
