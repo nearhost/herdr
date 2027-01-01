@@ -1,4 +1,5 @@
 // The log's logic, kept apart from the view so Node can test it: it imports nothing from Herdr.
+import { serverName } from "./remote.js";
 import { agentText } from "./text.js";
 
 // The lines the panel keeps, and the lines the closed log shows.
@@ -24,9 +25,10 @@ function shownText({ doc, media }) {
 }
 
 // A log line from one envelope, or null for those the log leaves out. `now` stamps envelopes
-// that carry no time of their own; null leaves them without one.
+// that carry no time of their own; null leaves them without one. `machine` is the core's label,
+// for what came from its own machine.
 //   { time, who, text, level, kind }, kind: "event" | "approval" | "shown" | "opened"
-export function logLine(env, now = null) {
+export function logLine(env, now = null, machine = undefined) {
   switch (env.kind) {
     case "event": {
       const e = env.event;
@@ -37,13 +39,14 @@ export function logLine(env, now = null) {
         : e.Message.startsWith(`${name}: `) ? e.Message.slice(name.length + 2) : e.Message;
       // Plain lines carry a level of their own; only warnings and errors matter to the log.
       const own = e.Level === "error" ? "error" : e.Level === "warn" || e.Level === "warning" ? "warning" : undefined;
-      return { time: e.Time, who: name, text: oneLine(text), level: e.Report?.level ?? own, kind: "event" };
+      const from = e.Project || (e.Server ? serverName(e.Server, machine) : name);
+      return { time: e.Time, who: from, text: oneLine(text), level: e.Report?.level ?? own, kind: "event" };
     }
     case "shown":
-      return { time: now, who: env.shown.origin, text: `${who(env.shown.requester)} opened ${shownText(env.shown)}`, kind: "shown" };
+      return { time: now, who: serverName(env.shown.origin, machine), text: `${who(env.shown.requester)} opened ${shownText(env.shown)}`, kind: "shown" };
     case "opened": {
       const p = env.opened;
-      return { time: p.Opened, who: p.Origin, text: `${who(p.Requester)} opened ${agentText(p.Label) || `port ${p.Remote}`} on :${p.Local}`, kind: "opened" };
+      return { time: p.Opened, who: serverName(p.Origin, machine), text: `${who(p.Requester)} opened ${agentText(p.Label) || `port ${p.Remote}`} on :${p.Local}`, kind: "opened" };
     }
     case "approval":
       return { time: now, who: "nearhost", text: "A request is waiting for your answer", level: "warning", kind: "approval" };

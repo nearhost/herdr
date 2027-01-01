@@ -84,3 +84,10 @@ export function documentPath(tree, files) {
 
 // What the panel calls this computer.
 export const machineLabel = (platform) => (platform === "macos" ? "This Mac" : "This computer");
+
+// The name of the server an entry came from: `machine`, the core's label, for the core's own
+// machine, which the API calls "local".
+export const serverName = (server, machine) => (server && server !== "local" ? server : machine || "local");
+
+// The same after "on": "on this Mac".
+export const onServer = (server, machine) => `on ${serverName(server, machine).replace(/^This (?=Mac$|computer$)/, "this ")}`;

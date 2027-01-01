@@ -2,7 +2,7 @@
 // it. It imports nothing from Herdr.
 import { who } from "./log.js";
 import { displayName } from "./platform.js";
-import { documentPath, newestDocument } from "./remote.js";
+import { documentPath, newestDocument, onServer } from "./remote.js";
 import { agentText } from "./text.js";
 
 // What files with these names are called together, as the core's MediaName says it: the title, or
@@ -18,26 +18,26 @@ export const hasFiles = (state) => Array.isArray(state?.media);
 // The core writes differing lengths of fractions of a second, so times are compared as times.
 const time = (iso) => Date.parse(iso) || 0;
 
-function collectionRow(c) {
+function collectionRow(c, machine) {
   const files = c.Files ?? [];
   const id = encodeURIComponent(c.ID);
   return {
     key: `media-${c.ID}`,
     icon: "image",
     title: agentText(collectionName(c.Title, files.map((f) => f.Name))),
-    detail: `${who(c.Requester)} on ${c.Server}, ${files.length} file${files.length === 1 ? "" : "s"}`,
+    detail: `${who(c.Requester)} ${onServer(c.Server, machine)}, ${files.length} file${files.length === 1 ? "" : "s"}`,
     open: { path: `/v1/media/${id}/open` },
     page: `/files/m/${id}`,
   };
 }
 
-function treeRow(d, files) {
+function treeRow(d, files, machine) {
   const n = d.Docs?.length ?? 0;
   return {
     key: `doc-${d.ID}`,
     icon: "file-text",
     title: agentText(displayName(newestDocument(d)?.Path ?? d.Root)),
-    detail: `${who(d.Requester)} on ${d.Server}${n > 1 ? `, ${n} documents` : ""}`,
+    detail: `${who(d.Requester)} ${onServer(d.Server, machine)}${n > 1 ? `, ${n} documents` : ""}`,
     open: { path: `/v1/documents/${encodeURIComponent(d.ID)}/open` },
     page: documentPath(d, files),
   };
@@ -45,13 +45,13 @@ function treeRow(d, files) {
 
 // A row for each collection of media and each folder of documents, newest first: a folder is as new
 // as its newest document. `open.path` opens it through a core on this computer, and `page` is its
-// path in a remote core's app.
+// path in a remote core's app. `machine` is the core's label, for what is on its own machine.
 //   { key, icon, title, detail, open: { path }, page }[]
-export function fileRows(state) {
+export function fileRows(state, machine) {
   const files = hasFiles(state);
   return [
-    ...(files ? state.media : []).map((c) => [time(c.Opened), collectionRow(c)]),
+    ...(files ? state.media : []).map((c) => [time(c.Opened), collectionRow(c, machine)]),
     ...(state?.documents ?? []).filter((d) => !d.Hidden)
-      .map((d) => [time(newestDocument(d)?.Opened ?? d.Opened), treeRow(d, files)]),
+      .map((d) => [time(newestDocument(d)?.Opened ?? d.Opened), treeRow(d, files, machine)]),
   ].sort(([a], [b]) => b - a).map(([, row]) => row);
 }

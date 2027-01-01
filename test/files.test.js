@@ -20,6 +20,15 @@ test("a collection's row has its title, who showed it, where and how many files"
     open: { path: "/v1/media/C%201/open" }, page: "/files/m/C%201",
   }]));
 
+test("the core's own machine goes by its name, and a server by its own", () => {
+  const state = (Server) => ({ media: [collection({ Server })], documents: [tree({ Server })] });
+  const details = (server, machine) => fileRows(state(server), machine).map((r) => r.detail);
+  assert.deepEqual(details("local", "leto"), ["Claude Code on leto, 6 files", "Codex on leto"]);
+  assert.deepEqual(details("local", "This Mac"), ["Claude Code on this Mac, 6 files", "Codex on this Mac"]);
+  assert.deepEqual(details("local", undefined), ["Claude Code on local, 6 files", "Codex on local"]);
+  assert.deepEqual(details("devbox", "leto"), ["Claude Code on devbox, 6 files", "Codex on devbox"]);
+});
+
 test("one file says 1 file", () =>
   assert.equal(row(collection({ Files: files("a.png") })).detail, "Claude Code on leto, 1 file"));
 

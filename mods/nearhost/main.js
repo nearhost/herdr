@@ -330,7 +330,7 @@ export default class Nearhost extends View {
       this.seq = env.seq;
       if (env.kind === "reset" || env.kind === "config") stalePage = true;
       if (env.kind === "approval" && this.started) this.announce(env);
-      const line = logLine(env, now);
+      const line = logLine(env, now, core.label);
       if (line) this.log.unshift(line);
     }
     this.log.length = Math.min(this.log.length, LOG_KEEP);
@@ -837,7 +837,7 @@ export default class Nearhost extends View {
   }
 
   files(t) {
-    const files = fileRows(this.state);
+    const files = fileRows(this.state, this.core?.label);
     if (files.length === 0) return null;
     // A remote core would open it on its own machine: open its page here instead.
     const net = this.isRemote() ? this.networkUrl() : null;

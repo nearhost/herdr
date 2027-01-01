@@ -87,10 +87,11 @@ same padding): a grey dot and "Nearhost isn't running" in 13px medium, a line of
 - `mods/nearhost/main.js`: one `View`. `props.part === "top"` draws only the header; otherwise
   the panel. `props().overlay` set means it's an overlay: header plus panel, with close.
 - `mods/nearhost/log.js`: the log's logic with no Herdr imports, so `node --test test/` can
-  test it: `logLine(envelope, now)` gives `{time, who, text, level, kind}` or null; `counts`;
+  test it: `logLine(envelope, now, machine)` gives `{time, who, text, level, kind}` or null; `counts`;
   `filterLines(lines, "all" | "problems" | "agents")`. Problems are warnings and errors; agents
   are the kinds `approval`, `shown` and `opened`.
-- `mods/nearhost/files.js`, as free of Herdr: `fileRows(state)` gives the Files list. A state
+- `mods/nearhost/files.js`, as free of Herdr: `fileRows(state, machine)` gives the Files list, where
+  `machine` is the core's label, said for its own machine instead of `local`. A state
   without `media` is an older core's: no collections, and its app's pages are under `/documents`
   rather than `/files`.
 - `mods/nearhost/text.js`, the same: `agentText(text)` shows an agent's words with every character

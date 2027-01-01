@@ -68,6 +68,18 @@ test("the tool that asked goes by its name", () => {
   assert.equal(who("constructor"), "constructor");
 });
 
+test("lines from the core's own machine go by its name", () => {
+  const shown = { kind: "shown", shown: { origin: "local", requester: "codex", doc: "a.md" } };
+  const opened = { kind: "opened", opened: { Origin: "local", Requester: "codex", Label: "x", Local: 1 } };
+  assert.equal(logLine(shown, null, "This Mac").who, "This Mac");
+  assert.equal(logLine(opened, null, "leto").who, "leto");
+  assert.equal(logLine(shown).who, "local");
+  assert.equal(logLine(event({ Server: "local", Message: "local: connected" }), null, "leto").who, "leto");
+  assert.equal(logLine(event({ Server: "local", Message: "local: connected" }), null, "leto").text, "connected");
+  assert.equal(logLine(event({ Project: "local", Message: "running" }), null, "leto").who, "local");
+  assert.equal(logLine(event({ Server: "devbox", Message: "connected" }), null, "leto").who, "devbox");
+});
+
 test("reset, config and ended leave no line", () => {
   for (const kind of ["reset", "config", "ended"]) assert.equal(logLine({ seq: 5, kind }, null), null);
 });

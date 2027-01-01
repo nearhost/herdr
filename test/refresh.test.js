@@ -71,3 +71,10 @@ test("an old key isn't kept when the new one can't be read", async () => {
   await view.refresh();
   assert.equal(view.page, null);
 });
+
+test("the log names the core's own machine", async () => {
+  const shown = { seq: 1, kind: "shown", shown: { origin: "local", requester: "codex", doc: "a.md" } };
+  const { view } = panel({ seq: 1, page: "", events: [shown], label: "leto" });
+  await view.refresh();
+  assert.equal(view.log[0].who, "leto");
+});
