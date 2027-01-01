@@ -52,6 +52,9 @@ test("a shown collection without a title has no count, as its name says it", () 
   assert.equal(shownMedia("hero-linen.jpg", 1, false).text, "Claude Code opened hero-linen.jpg");
 });
 
+test("a right-to-left title is kept apart from the count", () =>
+  assert.equal(shownMedia("עיצוב", 6, true).text, "Claude Code opened \u2068עיצוב\u2069 (6 files)"));
+
 test("what an agent wrote hides nothing in the log", () => {
   assert.equal(shownMedia("a\u202eb\nc", 2, true).text, "Claude Code opened a<U+202E>b<U+000A>c (2 files)");
   const doc = logLine({ seq: 3, kind: "shown", shown: { origin: "leto", requester: "my\u200btool", doc: "a\u202edm.md" } }, null);

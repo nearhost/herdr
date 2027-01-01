@@ -68,16 +68,17 @@ test("a folder with no documents goes by its own name", () => {
   assert.equal(r.page, "/");
 });
 
-test("collections and folders are one list, newest first, without the hidden folders", () => {
+test("collections and folders are one list, newest first, with the folders that are in a hidden one", () => {
   const rows = fileRows({
     media: [collection({ ID: "C1", Opened: "2026-12-31T10:00:00.5Z" }), collection({ ID: "C2", Opened: "2026-12-31T08:00:00Z" })],
     documents: [
       tree({ ID: "T1", Docs: [{ Path: "a.md", Opened: "2026-12-31T10:00:00Z" }] }),
+      // Under .worktrees or ~/.claude: Hidden limits the types the core serves, not who sees it.
       tree({ ID: "T2", Hidden: true }),
       tree({ ID: "T3", Docs: [{ Path: "a.md", Opened: "2026-12-31T10:30:00+01:00" }] }),
     ],
   });
-  assert.deepEqual(rows.map((r) => r.key), ["media-C1", "doc-T1", "doc-T3", "media-C2"]);
+  assert.deepEqual(rows.map((r) => r.key), ["media-C1", "doc-T1", "doc-T3", "doc-T2", "media-C2"]);
 });
 
 test("a core from before media has folders alone, and its app keeps them under /documents", () => {

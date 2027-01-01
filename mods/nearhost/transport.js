@@ -4,6 +4,7 @@
 import { exec, window } from "herdr";
 import { classify, curlArgs, curlFailure, pairOutcome, parseEvents } from "./wire.js";
 import { headerPath, save } from "./saved.js";
+import { remoteLabel } from "./remote.js";
 import { curlCommand } from "./platform.js";
 
 async function run(args, timeout) {
@@ -25,7 +26,8 @@ function split(stdout) {
 
 export function remoteCore(saved) {
   const cfg = { origin: saved.origin, headerFile: headerPath() };
-  const withMachine = (r) => (r.down || r.tls || r.revoked ? { ...r, machine: saved.machine } : r);
+  const label = remoteLabel(saved);
+  const withMachine = (r) => (r.down || r.tls || r.revoked ? { ...r, machine: label } : r);
 
   async function call(method, path, { body, timeout = 5 } = {}) {
     const r = await run(curlArgs(cfg, method, path, { body, timeout }), timeout);
@@ -38,7 +40,7 @@ export function remoteCore(saved) {
 
   return {
     kind: "remote",
-    label: saved.machine,
+    label,
     origin: saved.origin,
     device: saved.device,
     call,

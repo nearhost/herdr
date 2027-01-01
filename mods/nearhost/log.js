@@ -1,6 +1,6 @@
 // The log's logic, kept apart from the view so Node can test it: it imports nothing from Herdr.
 import { serverName } from "./remote.js";
-import { agentText } from "./text.js";
+import { agentText, isolated } from "./text.js";
 
 // The lines the panel keeps, and the lines the closed log shows.
 export const LOG_KEEP = 60;
@@ -21,7 +21,7 @@ const oneLine = (s) => String(s ?? "").replace(/\s*[\r\n]+\s*/g, " ");
 // has unless the name says so itself, as it does without a title.
 function shownText({ doc, media }) {
   const count = media?.titled ? ` (${media.files} file${media.files === 1 ? "" : "s"})` : "";
-  return `${agentText(doc)}${count}`;
+  return `${isolated(agentText(doc))}${count}`;
 }
 
 // A log line from one envelope, or null for those the log leaves out. `now` stamps envelopes
@@ -46,7 +46,7 @@ export function logLine(env, now = null, machine = undefined) {
       return { time: now, who: serverName(env.shown.origin, machine), text: `${who(env.shown.requester)} opened ${shownText(env.shown)}`, kind: "shown" };
     case "opened": {
       const p = env.opened;
-      return { time: p.Opened, who: serverName(p.Origin, machine), text: `${who(p.Requester)} opened ${agentText(p.Label) || `port ${p.Remote}`} on :${p.Local}`, kind: "opened" };
+      return { time: p.Opened, who: serverName(p.Origin, machine), text: `${who(p.Requester)} opened ${isolated(agentText(p.Label)) || `port ${p.Remote}`} on :${p.Local}`, kind: "opened" };
     }
     case "approval":
       return { time: now, who: "nearhost", text: "A request is waiting for your answer", level: "warning", kind: "approval" };

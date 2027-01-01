@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SUMMARY_MAX, agentText, summaryText } from "../mods/nearhost/text.js";
+import { SUMMARY_MAX, agentText, isolated, summaryText } from "../mods/nearhost/text.js";
 
 const shows = (cases) => {
   for (const [given, want] of cases) {
@@ -37,6 +37,17 @@ test("a variation selector is kept only where it makes an emoji", () => shows([
   ["❤\ufe0f\ufe0f ❤\ufe0e", "❤\ufe0f<U+FE0F> ❤<U+FE0E>"],
   // A code point set aside for a pictograph, but not one yet, draws as nothing known.
   ["a\u{1fc00}\ufe0f", "a<U+1FC00><U+FE0F>"],
+]));
+
+const tags = (s) => [...s].map((c) => String.fromCodePoint(0xe0000 + c.codePointAt(0))).join("");
+const flagOf = (region) => `🏴${tags(region)}\u{e007f}`;
+test("the flags of England, Scotland and Wales are kept, and any other tag character is a code", () => shows([
+  [`${flagOf("gbeng")} ${flagOf("gbsct")}${flagOf("gbwls")}.png`, `${flagOf("gbeng")} ${flagOf("gbsct")}${flagOf("gbwls")}.png`],
+  [flagOf("ustx"), "🏴<U+E0075><U+E0073><U+E0074><U+E0078><U+E007F>"],
+  [`🏴${tags("gbeng")}`, "🏴<U+E0067><U+E0062><U+E0065><U+E006E><U+E0067>"],
+  [`a${tags("gbeng")}\u{e007f}`, "a<U+E0067><U+E0062><U+E0065><U+E006E><U+E0067><U+E007F>"],
+  [`${flagOf("gbeng")}${tags("x")}`, `${flagOf("gbeng")}<U+E0078>`],
+  [`${flagOf("gbeng")}\u200d💻`, `${flagOf("gbeng")}<U+200D>💻`],
 ]));
 
 test("a run of spaces is one, and none are left around it", () => shows([
@@ -94,4 +105,28 @@ test("a long one is cut in the middle, and keeps who asks and its end", () => {
   assert.equal([...s].length, SUMMARY_MAX);
   assert.match(s, /^Claude Code on leto asks to show deep\/.*….*deep\/plan\.md$/);
   assert.match(summaryText(`Claude Code on leto asks to show "${"\u3164".repeat(80)}" (6 files)`), /…(.*)" \(6 files\)$/);
+});
+
+// The same sentence with one more letter each time, so that the cut falls at every place in `unit`.
+const cuts = (unit) => Array.from({ length: 24 }, (_, n) => summaryText(`${"x".repeat(n)}${unit.repeat(200)}${"y".repeat(n)}`));
+test("a cut leaves each code, emoji and joined letter whole", () => {
+  const units = [["\u3164", "<U+3164>"], [flagOf("gbeng")], ["👩🏽\u200d💻"], ["🇬🇧"], ["❤\ufe0f"], ["1\ufe0f\u20e3"],
+    ["e\u0301"], ["क्\u200dष "], ["র\u200d্য "]];
+  for (const [unit, shown = unit] of units) {
+    for (const s of cuts(unit)) {
+      assert.ok([...s].length <= SUMMARY_MAX && [...s].length > SUMMARY_MAX - 30, `${shown}: ${[...s].length}`);
+      const [start, end] = s.split("…");
+      assert.equal(start.replace(/^x*/, "").replaceAll(shown.trim(), "").trim(), "", `start: ${start}`);
+      assert.equal(end.replace(/y*$/, "").replaceAll(shown.trim(), "").trim(), "", `end: ${end}`);
+    }
+  }
+});
+test("a cut doesn't fail on letters that are all joined", () =>
+  assert.ok([...summaryText(`a ${"م\u200c".repeat(300)}م b`)].length <= SUMMARY_MAX));
+
+test("right-to-left words are kept apart from what follows them", () => {
+  assert.equal(isolated("עיצוב"), "\u2068עיצוב\u2069");
+  assert.equal(isolated("طرح 2"), "\u2068طرح 2\u2069");
+  assert.equal(isolated("Hero 日本 👩\u200d💻"), "Hero 日本 👩\u200d💻");
+  assert.equal(summaryText('Codex on leto asks to show "עיצוב" (6 files)'), 'Codex on leto asks to show \u2068"עיצוב"\u2069 (6 files)');
 });

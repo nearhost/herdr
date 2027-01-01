@@ -31,15 +31,15 @@ function collectionRow(c, machine) {
   };
 }
 
-function treeRow(d, files, machine) {
+function treeRow(d, latest, files, machine) {
   const n = d.Docs?.length ?? 0;
   return {
     key: `doc-${d.ID}`,
     icon: "file-text",
-    title: agentText(displayName(newestDocument(d)?.Path ?? d.Root)),
+    title: agentText(displayName(latest?.Path ?? d.Root)),
     detail: `${who(d.Requester)} ${onServer(d.Server, machine)}${n > 1 ? `, ${n} documents` : ""}`,
     open: { path: `/v1/documents/${encodeURIComponent(d.ID)}/open` },
-    page: documentPath(d, files),
+    page: documentPath(d, files, latest),
   };
 }
 
@@ -51,7 +51,9 @@ export function fileRows(state, machine) {
   const files = hasFiles(state);
   return [
     ...(files ? state.media : []).map((c) => [time(c.Opened), collectionRow(c, machine)]),
-    ...(state?.documents ?? []).filter((d) => !d.Hidden)
-      .map((d) => [time(newestDocument(d)?.Opened ?? d.Opened), treeRow(d, files, machine)]),
+    ...(state?.documents ?? []).map((d) => {
+      const latest = newestDocument(d);
+      return [time(latest?.Opened ?? d.Opened), treeRow(d, latest, files, machine)];
+    }),
   ].sort(([a], [b]) => b - a).map(([, row]) => row);
 }

@@ -94,6 +94,7 @@ export default class Nearhost extends View {
     this.focusedField = null;
     this.hostname = "";
     this.told = null;       // what the header was last told, as JSON
+    this.built = null;      // the rows of Files, and what they were built from
     if (this.part !== "body") return;
     this.addr = this.field("addr", "https://…/pair/…");
     this.code = this.field("code", "K7M2QX9P");
@@ -311,7 +312,11 @@ export default class Nearhost extends View {
     const again = restarted(this.state, state.body);
     const changed = wasDown || again || !this.state || seq !== this.state.seq;
     this.state = state.body;
-    if (!changed) return;
+    // A page that couldn't be read is asked for again, even when nothing else changed.
+    if (!changed) {
+      if (!this.page) await this.readPage(core);
+      return;
+    }
 
     const status = await core.call("GET", "/v1/status");
     if (core !== this.core) return;
@@ -324,7 +329,7 @@ export default class Nearhost extends View {
     // Envelopes without a time of their own are stamped when they arrive; the history read at
     // start has no such time, so it shows none.
     const now = this.started ? new Date().toISOString() : null;
-    let stalePage = !this.page;
+    let stalePage = !this.page || again;
     for (const env of envs) {
       if (env.seq <= this.seq) continue;
       this.seq = env.seq;
@@ -336,9 +341,13 @@ export default class Nearhost extends View {
     this.log.length = Math.min(this.log.length, LOG_KEEP);
     this.started = true;
 
-    // Asked after the envelopes, as one of them can change it; the old address serves meanwhile. A
-    // remote core's page is its network address, in the status.
-    if (!stalePage || core.kind === "remote") return;
+    // Asked after the envelopes, as one of them can change it; the old address serves meanwhile.
+    if (stalePage) await this.readPage(core);
+  }
+
+  // The page's address with its key. A remote core's page is its network address, in the status.
+  async readPage(core) {
+    if (core.kind === "remote") return;
     const page = await core.call("GET", "/v1/page");
     if (core === this.core) this.page = page.ok ? page.body?.url ?? null : null;
   }
@@ -786,7 +795,7 @@ export default class Nearhost extends View {
         : [this.iconButton(t, `nh-sv-on-${name}`, ICON("plug"), "Connect", (cx) => this.act(cx, `sv-${name}`, "POST", path("connect")), { busy })];
       return this.row(t, `nh-sv-${name}`, {
         mark: this.dot(this.stateColor(t, st), st === "connecting" || st === "reconnecting"),
-        name: local ? (this.isRemote() ? this.core.label : "This computer") : name,
+        name: local ? this.core.label : name,
         tail: ok ? "" : st, tailColor: st === "auth failed" ? t.blocked : t.dim,
         tooltip: ok ? null : sv.message || null,
         actions,
@@ -836,8 +845,16 @@ export default class Nearhost extends View {
       .child(body);
   }
 
+  // The rows of Files, built again when the state or the core's label is another one: a hover draws
+  // the panel too.
+  fileRows() {
+    const state = this.state, label = this.core?.label;
+    if (this.built?.state !== state || this.built.label !== label) this.built = { state, label, rows: fileRows(state, label) };
+    return this.built.rows;
+  }
+
   files(t) {
-    const files = fileRows(this.state, this.core?.label);
+    const files = this.fileRows();
     if (files.length === 0) return null;
     // A remote core would open it on its own machine: open its page here instead.
     const net = this.isRemote() ? this.networkUrl() : null;

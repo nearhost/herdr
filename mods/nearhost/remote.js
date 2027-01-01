@@ -1,4 +1,5 @@
 // The remote core's logic, kept apart from the view so Node can test it: it imports nothing from Herdr.
+import { agentText } from "./text.js";
 
 // The origin and pairing code in what the user pasted: a pair link (…/pair/K7M2QX9P), a page
 // address, or a bare host[:port]. The code is upper case with spaces removed, and empty when
@@ -75,15 +76,18 @@ export const newestDocument = (tree) => (tree.Docs ?? [])
 
 // The reader path for the tree's newest document, as the pwa's readerHref builds it; "/" for a
 // tree with no documents. `files` is whether the core's app has /files: an older one's reader is
-// under /documents.
-export function documentPath(tree, files) {
-  const latest = newestDocument(tree);
+// under /documents. `latest` is the newest document, for a caller that has it.
+export function documentPath(tree, files, latest = newestDocument(tree)) {
   if (!latest) return "/";
   return `${files ? "/files/d" : "/documents"}/${encodeURIComponent(tree.ID)}/${escapePath(latest.Path)}`;
 }
 
 // What the panel calls this computer.
 export const machineLabel = (platform) => (platform === "macos" ? "This Mac" : "This computer");
+
+// What the panel calls a paired core's machine: the name it gave, made safe to show, else its host.
+export const remoteLabel = ({ machine, origin }) =>
+  (typeof machine === "string" && agentText(machine)) || new URL(origin).host;
 
 // The name of the server an entry came from: `machine`, the core's label, for the core's own
 // machine, which the API calls "local".

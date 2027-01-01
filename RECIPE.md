@@ -3,7 +3,7 @@
 A panel that shows what Nearhost is doing on this computer: the requests that wait for your
 answer, the proxy, each server's connection, each project's state and `.test` address, the
 documents, images, videos and sounds agents showed, and a log of the latest events docked at the bottom like a terminal. Hovering a row offers its actions: start or stop
-a project, connect, reconnect or disconnect a server, open what an agent showed.
+a project, connect, reconnect or disconnect a server. Clicking what an agent showed opens it.
 
 ![Nearhost](preview.png)
 
@@ -29,7 +29,8 @@ colour ("1 offline" in `working`, "1 failing" in `blocked`), and 10px above them
 - **Nearhost**: rows for Proxy (`https :443  http :80`), Hosts file (managed or not), Page (globe
   icon, the page's host in `accent`) and Version (`up 1h`), or, when a newer release exists, the
   version with "0.17.0 available" in `accent`.
-- **Servers**: a row each: state dot, the name ("This computer" for `local`), and for a server
+- **Servers**: a row each: state dot, the name ("This Mac" or "This computer" for
+  `local`, or a paired machine's name), and for a server
   that isn't connected, its state on the right (`blocked` for "auth failed").
 - **Projects**: a row each: state dot, name, the `.test` address on the right (`muted` when
   running, else `dim`). A stopped or failing project shows Nearhost's message under the name
