@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/nearhost/herdr/compare/v0.3.1...v0.4.0) (2027-01-01)
+
+
+### Features
+
+* collections in the panel, and Documents becomes Files ([#31](https://github.com/nearhost/herdr/issues/31)) ([303357c](https://github.com/nearhost/herdr/commit/303357cdd0e685232998ca336446d15cae400c93))
+
+
+### Bug Fixes
+
+* show blank hieroglyphs, the Khitan filler and the null notehead ([#33](https://github.com/nearhost/herdr/issues/33)) ([3ab2a74](https://github.com/nearhost/herdr/commit/3ab2a74b69df51bd5682c2ed191420e60f3b6dfb))
+
 ## [0.3.1](https://github.com/nearhost/herdr/compare/v0.3.0...v0.3.1) (2026-12-10)
 
 
