@@ -4,8 +4,9 @@
 // Letters, marks, numbers, punctuation, symbols and spaces. The rest doesn't show: controls, format
 // characters such as a right-to-left override, line separators, private and unassigned characters.
 const GRAPHIC = /^[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]$/u;
-// These do count as letters, marks or symbols, and draw as blank or not at all.
-const BLANK = /^[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2800\u3164\uffa0\ufe00-\ufe0f\u{e0100}-\u{e01ef}]$/u;
+// These do count as letters, marks or symbols, and draw as blank or not at all. The
+// core's safetext and the app have the same list.
+const BLANK = /^[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2800\u3164\uffa0\ufe00-\ufe0f\u{13440}-\u{13442}\u{16fe4}\u{1d159}\u{e0100}-\u{e01ef}]$/u;
 const shows = (c) => c !== undefined && GRAPHIC.test(c) && !BLANK.test(c);
 
 const pictograph = (c) => shows(c) && /^\p{Extended_Pictographic}$/u.test(c);

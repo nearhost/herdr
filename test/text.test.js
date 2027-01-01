@@ -27,6 +27,14 @@ test("so are those that draw as blank, though they count as letters, marks or sy
   ["a\u17b4b\u17b5c\u2800", "a<U+17B4>b<U+17B5>c<U+2800>"],
   ["a\u3164b\uffa0.png", "a<U+3164>b<U+FFA0>.png"],
   ["a\u180bb\u180cc\u180dd\u180f", "a<U+180B>b<U+180C>c<U+180D>d<U+180F>"],
+  ["a\u{13441}b\u{13442}.png", "a<U+13441>b<U+13442>.png"],
+  ["\u{13000}\u{13440}", "\u{13000}<U+13440>"],
+  ["a\u{16fe4}b\u{1d159}.png", "a<U+16FE4>b<U+1D159>.png"],
+]));
+
+test("a joiner that is a mark is kept: a font has a sign to draw for it where the letters don't join", () => shows([
+  ["ⵜ\u2d7fⵜ 𑁤\u{1107f}𑁕 ក\u17d2ក", "ⵜ\u2d7fⵜ 𑁤\u{1107f}𑁕 ក\u17d2ក"],
+  ["\u{13443}", "\u{13443}"],
 ]));
 
 test("a variation selector is kept only where it makes an emoji", () => shows([
