@@ -1,4 +1,5 @@
 // The remote core's logic, kept apart from the view so Node can test it: it imports nothing from Herdr.
+import { agentText } from "./text.js";
 
 // The origin and pairing code in what the user pasted: a pair link (…/pair/K7M2QX9P), a page
 // address, or a bare host[:port]. The code is upper case with spaces removed, and empty when
@@ -69,14 +70,28 @@ export function onNetworkPage(pageOrigin, url) {
 // Each path segment encoded, the slashes kept. This matches the pwa's escapePath.
 const escapePath = (p) => p.split("/").map(encodeURIComponent).join("/");
 
-// The reader path for the tree's most recently opened document, as the pwa's readerHref
-// builds it; "/" for a tree with no documents.
-export function documentPath(tree) {
-  const docs = tree.Docs ?? [];
-  if (!docs.length) return "/";
-  const latest = docs.reduce((a, b) => (Date.parse(b.Opened) > Date.parse(a.Opened) ? b : a));
-  return `/documents/${encodeURIComponent(tree.ID)}/${escapePath(latest.Path)}`;
+// The tree's most recently opened document; undefined for a tree with none.
+export const newestDocument = (tree) => (tree.Docs ?? [])
+  .reduce((a, b) => (!a || Date.parse(b.Opened) > Date.parse(a.Opened) ? b : a), undefined);
+
+// The reader path for the tree's newest document, as the pwa's readerHref builds it; "/" for a
+// tree with no documents. `files` is whether the core's app has /files: an older one's reader is
+// under /documents. `latest` is the newest document, for a caller that has it.
+export function documentPath(tree, files, latest = newestDocument(tree)) {
+  if (!latest) return "/";
+  return `${files ? "/files/d" : "/documents"}/${encodeURIComponent(tree.ID)}/${escapePath(latest.Path)}`;
 }
 
 // What the panel calls this computer.
 export const machineLabel = (platform) => (platform === "macos" ? "This Mac" : "This computer");
+
+// What the panel calls a paired core's machine: the name it gave, made safe to show, else its host.
+export const remoteLabel = ({ machine, origin }) =>
+  (typeof machine === "string" && agentText(machine)) || new URL(origin).host;
+
+// The name of the server an entry came from: `machine`, the core's label, for the core's own
+// machine, which the API calls "local".
+export const serverName = (server, machine) => (server && server !== "local" ? server : machine || "local");
+
+// The same after "on": "on this Mac".
+export const onServer = (server, machine) => `on ${serverName(server, machine).replace(/^This (?=Mac$|computer$)/, "this ")}`;

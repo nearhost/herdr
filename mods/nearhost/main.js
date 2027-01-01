@@ -20,12 +20,14 @@ import {
   settings, shared, theme, window,
 } from "herdr";
 import { findSocket, localCore, problemText } from "./api.js";
-import { chooseCore, deviceName, documentPath, machineLabel, onNetworkPage, pairRequest, parsePairInput } from "./remote.js";
+import { chooseCore, deviceName, machineLabel, onNetworkPage, pairRequest, parsePairInput } from "./remote.js";
 import { forget, loadSaved, withNearhostProgram } from "./saved.js";
 import { pairWith, remoteCore } from "./transport.js";
 import { forgetNotice, forgetPath, remoteFailure } from "./wire.js";
-import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted, who } from "./log.js";
-import { displayName, hostnameCommand, openCommand } from "./platform.js";
+import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted } from "./log.js";
+import { fileRows } from "./files.js";
+import { hostnameCommand, openCommand } from "./platform.js";
+import { summaryText } from "./text.js";
 
 const ICON = (name) => `mods/nearhost/icons/${name}.svg`;
 const SIDEBAR_ICON = "mods/workspace-chrome/sidebar.svg";
@@ -92,6 +94,7 @@ export default class Nearhost extends View {
     this.focusedField = null;
     this.hostname = "";
     this.told = null;       // what the header was last told, as JSON
+    this.built = null;      // the rows of Files, and what they were built from
     if (this.part !== "body") return;
     this.addr = this.field("addr", "https://…/pair/…");
     this.code = this.field("code", "K7M2QX9P");
@@ -309,16 +312,15 @@ export default class Nearhost extends View {
     const again = restarted(this.state, state.body);
     const changed = wasDown || again || !this.state || seq !== this.state.seq;
     this.state = state.body;
-    if (!changed) return;
+    // A page that couldn't be read is asked for again, even when nothing else changed.
+    if (!changed) {
+      if (!this.page) await this.readPage(core);
+      return;
+    }
 
-    const [status, page] = await Promise.all([
-      core.call("GET", "/v1/status"),
-      // A remote core's page is its network address, in the status.
-      this.page || core.kind === "remote" ? null : core.call("GET", "/v1/page"),
-    ]);
+    const status = await core.call("GET", "/v1/status");
     if (core !== this.core) return;
     if (status.ok) this.status = status.body;
-    if (page?.ok) this.page = page.body?.url ?? null;
 
     // A core that restarted counts from 0 again, and its log starts again.
     if (again || seq < this.seq) { this.seq = 0; this.log = []; }
@@ -327,21 +329,32 @@ export default class Nearhost extends View {
     // Envelopes without a time of their own are stamped when they arrive; the history read at
     // start has no such time, so it shows none.
     const now = this.started ? new Date().toISOString() : null;
+    let stalePage = !this.page || again;
     for (const env of envs) {
       if (env.seq <= this.seq) continue;
       this.seq = env.seq;
-      if (env.kind === "reset" || env.kind === "config") this.page = null;
+      if (env.kind === "reset" || env.kind === "config") stalePage = true;
       if (env.kind === "approval" && this.started) this.announce(env);
-      const line = logLine(env, now);
+      const line = logLine(env, now, core.label);
       if (line) this.log.unshift(line);
     }
     this.log.length = Math.min(this.log.length, LOG_KEEP);
     this.started = true;
+
+    // Asked after the envelopes, as one of them can change it; the old address serves meanwhile.
+    if (stalePage) await this.readPage(core);
+  }
+
+  // The page's address with its key. A remote core's page is its network address, in the status.
+  async readPage(core) {
+    if (core.kind === "remote") return;
+    const page = await core.call("GET", "/v1/page");
+    if (core === this.core) this.page = page.ok ? page.body?.url ?? null : null;
   }
 
   announce(env) {
     const a = (this.status?.approvals ?? []).find((x) => x.id === env.approval?.id);
-    notify({ title: "Nearhost needs you", body: a?.summary ?? "A request is waiting for your answer.", level: "warning" });
+    notify({ title: "Nearhost needs you", body: a?.summary ? summaryText(a.summary) : "A request is waiting for your answer.", level: "warning" });
     playSound("blocked");
   }
 
@@ -666,7 +679,7 @@ export default class Nearhost extends View {
         .child(svg(ICON("bell")).size(13)).child(title))
       .children(approvals.map((a, i) => v_flex().id(`nh-ap-${i}`).gap(10)
         .when(i > 0, (el) => el.pt(10).border_t(1).border_color(mix(t.chrome, t.blocked, 0.2)))
-        .child(div().text_size(12.5).line_height("18px").text_color(t.foreground).child(`${a.summary}.`))
+        .child(div().text_size(12.5).line_height("18px").text_color(t.foreground).child(`${summaryText(a.summary)}.`))
         .when(Boolean(a.url), (el) => el.child(h_flex()
           .child(this.button(t, `nh-ap-go-${i}`, "Answer", () => this.open(this.answerUrl(a.url)), { primary: true, icon: "external-link" }))))));
   }
@@ -782,7 +795,7 @@ export default class Nearhost extends View {
         : [this.iconButton(t, `nh-sv-on-${name}`, ICON("plug"), "Connect", (cx) => this.act(cx, `sv-${name}`, "POST", path("connect")), { busy })];
       return this.row(t, `nh-sv-${name}`, {
         mark: this.dot(this.stateColor(t, st), st === "connecting" || st === "reconnecting"),
-        name: local ? (this.isRemote() ? this.core.label : "This computer") : name,
+        name: local ? this.core.label : name,
         tail: ok ? "" : st, tailColor: st === "auth failed" ? t.blocked : t.dim,
         tooltip: ok ? null : sv.message || null,
         actions,
@@ -832,29 +845,31 @@ export default class Nearhost extends View {
       .child(body);
   }
 
-  documents(t) {
-    const trees = (this.state.documents ?? []).filter((d) => !d.Hidden);
-    if (trees.length === 0) return null;
-    // A remote core would open a document on its own machine: open its reader here instead.
+  // The rows of Files, built again when the state or the core's label is another one: a hover draws
+  // the panel too.
+  fileRows() {
+    const state = this.state, label = this.core?.label;
+    if (this.built?.state !== state || this.built.label !== label) this.built = { state, label, rows: fileRows(state, label) };
+    return this.built.rows;
+  }
+
+  files(t) {
+    const files = this.fileRows();
+    if (files.length === 0) return null;
+    // A remote core would open it on its own machine: open its page here instead.
     const net = this.isRemote() ? this.networkUrl() : null;
-    const openTree = (d, cx) => {
-      if (!this.isRemote()) this.act(cx, `doc-${d.ID}`, "POST", `/v1/documents/${encodeURIComponent(d.ID)}/open`);
-      else if (net) this.open(net + documentPath(d));
+    const open = (f, cx) => {
+      if (!this.isRemote()) this.act(cx, f.key, "POST", f.open.path);
+      else if (net) this.open(net + f.page);
     };
-    const rows = trees.map((d) => {
-      const docs = [...(d.Docs ?? [])].sort((a, b) => (a.Opened < b.Opened ? 1 : -1));
-      const latest = docs[0];
-      const id = `nh-doc-${d.ID}`;
-      return h_flex().id(id).px(8).py(7).gap(8).items_start().rounded(7).flex_none()
-        .hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Open in the browser")
-        .on_click((_e, cx) => openTree(d, cx))
-        .child(div().pt(3).child(this.slot(svg(ICON("file-text")).size(12).text_color(t.dim))))
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().truncate().text_size(13).text_color(t.foreground).child(latest ? displayName(latest.Path) : displayName(d.Root)))
-          .child(div().truncate().text_size(11.5).text_color(t.dim)
-            .child(`${who(d.Requester)} on ${d.Server}${docs.length > 1 ? `, ${docs.length} documents` : ""}`)));
-    });
-    return v_flex().flex_none().child(this.heading(t, "Documents", trees.length)).child(this.list(rows));
+    const rows = files.map((f) => h_flex().id(`nh-${f.key}`).px(8).py(7).gap(8).items_start().rounded(7).flex_none()
+      .hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Open in the browser")
+      .on_click((_e, cx) => open(f, cx))
+      .child(div().pt(3).child(this.slot(svg(ICON(f.icon)).size(12).text_color(t.dim))))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().truncate().text_size(13).text_color(t.foreground).child(f.title))
+        .child(div().truncate().text_size(11.5).text_color(t.dim).child(f.detail))));
+    return v_flex().flex_none().child(this.heading(t, "Files", files.length)).child(this.list(rows));
   }
 
   // The log, docked at the bottom like a terminal: the newest lines, one event each, cut at the
@@ -927,14 +942,14 @@ export default class Nearhost extends View {
       ? div().mx(8).mt(4).px(12).py(10).rounded(9).bg(t.surface).text_size(12).line_height("18px").text_color(t.blocked).child(this.error)
       : null;
     if (!this.state) return withForm(v_flex().size_full()).when(Boolean(error), (el) => el.child(error));
-    const docs = this.documents(t);
+    const files = this.files(t);
     const lists = withForm(v_flex().id("nh-scroll").flex_1().min_h(0).pb(12).overflow_y_scrollbar().mode("hover"))
       .when(Boolean(error), (el) => el.child(error))
       .when(Boolean(this.waiting(t)), (el) => el.child(this.waiting(t)))
       .child(this.overview(t))
       .child(this.servers(t))
       .child(this.projects(t))
-      .when(Boolean(docs), (el) => el.child(docs));
+      .when(Boolean(files), (el) => el.child(files));
     return v_flex().size_full().min_h(0).child(lists).child(this.logDock(t));
   }
 

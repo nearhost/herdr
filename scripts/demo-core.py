@@ -4,7 +4,7 @@ on the mod without touching a real setup.
 
 It answers the parts of Nearhost's control API the mod reads (GET /v1/state, /v1/status,
 /v1/page, /v1/events) and the actions it sends (start, stop, connect, reconnect, disconnect,
-documents open), on <dir>/nearhost/run/control.sock. Point Herdr at it by starting Herdr with
+open a document or a collection of media), on <dir>/nearhost/run/control.sock. Point Herdr at it by starting Herdr with
 XDG_CONFIG_HOME=<dir>:
 
     scripts/demo-core.py .tmp/demo &
@@ -70,6 +70,13 @@ DOCUMENTS = [{
     "Docs": [{"Path": "plans/checkout-redesign.md", "Opened": at(12)},
              {"Path": "specs/checkout-redesign-design.md", "Opened": at(25)}],
 }]
+MEDIA = [{
+    "ID": "demo-media-1", "Server": "devbox", "Requester": "claude-code", "Title": "Homepage hero options",
+    "Opened": at(7),
+    "Files": [{"Name": name, "Caption": "", "Kind": "image", "Path": f"/home/dev/shop/shots/{name}"}
+              for name in ("hero-linen.jpg", "hero-stack.jpg", "hero-shelf.jpg", "hero-studio.jpg",
+                           "hero-window.jpg", "hero-detail.jpg")],
+}]
 
 for m, msg, kw in [
     (95, "connecting", {"server": "devbox"}),
@@ -83,19 +90,21 @@ for m, msg, kw in [
     event(m, msg, **kw)
 publish("shown", shown={"origin": "devbox", "requester": "claude-code", "doc": "specs/checkout-redesign-design.md"})
 publish("shown", shown={"origin": "devbox", "requester": "claude-code", "doc": "plans/checkout-redesign.md"})
+publish("shown", shown={"origin": "devbox", "requester": "claude-code", "doc": "Homepage hero options",
+                        "media": {"id": "demo-media-1", "files": 6, "titled": True}})
 event(4, "reconnecting: ssh: connect to host gpu-box port 22: Connection refused", server="gpu-box", level="warning")
 publish("approval", approval={"id": "demo-pass-1"})
 
 
 def state():
     return {
-        "info": {"api": 1, "version": "0.16.0", "pid": 4242, "started": at(96), "startedBy": "service", "reloads": True},
+        "info": {"api": 1, "version": "0.24.0", "pid": 4242, "started": at(96), "startedBy": "service", "reloads": True},
         "seq": SEQ[0], "configPath": "~/.config/nearhost/config.yaml", "config": "",
         "httpsPort": 443, "httpPort": 80, "webPort": 6327, "noHosts": False, "noCapture": False,
         "projects": {n: {"State": p["state"], "Message": p.get("message", ""), "Alias": p["alias"],
                          "Pending": None, "Notice": "", "Waiting": ""} for n, p in PROJECTS.items()},
         "servers": {n: {"status": s, "message": MESSAGES.get(n, "") if s != "connected" else ""} for n, s in SERVERS.items()},
-        "passthroughs": [], "documents": DOCUMENTS, "grants": [], "approvals": [], "clients": 1, "update": "",
+        "passthroughs": [], "documents": DOCUMENTS, "media": MEDIA, "grants": [], "approvals": [], "clients": 1, "update": "",
     }
 
 
@@ -159,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
                 SERVERS[name] = "disconnected" if verb == "disconnect" else "connected"
                 event(0, f"{SERVERS[name]}, as asked", server=name)
                 return self.send(204)
-            if len(parts) == 4 and parts[1] == "documents":
+            if len(parts) == 4 and parts[1] in ("documents", "media") and parts[3] == "open":
                 return self.send(204)
         self.send(404, {"error": "no such route"})
 

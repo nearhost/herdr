@@ -1,4 +1,6 @@
 // The log's logic, kept apart from the view so Node can test it: it imports nothing from Herdr.
+import { serverName } from "./remote.js";
+import { agentText, isolated } from "./text.js";
 
 // The lines the panel keeps, and the lines the closed log shows.
 export const LOG_KEEP = 60;
@@ -6,16 +8,27 @@ export const TAIL_LINES = 5;
 
 const REQUESTERS = { "claude-code": "Claude Code", codex: "Codex", opencode: "opencode", cursor: "Cursor" };
 
-// The tool that asked, as people name it.
-export const who = (r) => REQUESTERS[r] ?? r;
+// The tool that asked, as people name it: "agent" is one that can't tell what it is.
+export function who(requester) {
+  if (!requester || requester === "agent") return "An agent";
+  return Object.hasOwn(REQUESTERS, requester) ? REQUESTERS[requester] : agentText(requester);
+}
 
 // One line of text: the log shows each event on a single line.
 const oneLine = (s) => String(s ?? "").replace(/\s*[\r\n]+\s*/g, " ");
 
+// What was shown without asking: a document's path, or a collection's name, with how many files it
+// has unless the name says so itself, as it does without a title.
+function shownText({ doc, media }) {
+  const count = media?.titled ? ` (${media.files} file${media.files === 1 ? "" : "s"})` : "";
+  return `${isolated(agentText(doc))}${count}`;
+}
+
 // A log line from one envelope, or null for those the log leaves out. `now` stamps envelopes
-// that carry no time of their own; null leaves them without one.
+// that carry no time of their own; null leaves them without one. `machine` is the core's label,
+// for what came from its own machine.
 //   { time, who, text, level, kind }, kind: "event" | "approval" | "shown" | "opened"
-export function logLine(env, now = null) {
+export function logLine(env, now = null, machine = undefined) {
   switch (env.kind) {
     case "event": {
       const e = env.event;
@@ -26,13 +39,14 @@ export function logLine(env, now = null) {
         : e.Message.startsWith(`${name}: `) ? e.Message.slice(name.length + 2) : e.Message;
       // Plain lines carry a level of their own; only warnings and errors matter to the log.
       const own = e.Level === "error" ? "error" : e.Level === "warn" || e.Level === "warning" ? "warning" : undefined;
-      return { time: e.Time, who: name, text: oneLine(text), level: e.Report?.level ?? own, kind: "event" };
+      const from = e.Project || (e.Server ? serverName(e.Server, machine) : name);
+      return { time: e.Time, who: from, text: oneLine(text), level: e.Report?.level ?? own, kind: "event" };
     }
     case "shown":
-      return { time: now, who: env.shown.origin, text: oneLine(`${who(env.shown.requester)} opened ${env.shown.doc}`), kind: "shown" };
+      return { time: now, who: serverName(env.shown.origin, machine), text: `${who(env.shown.requester)} opened ${shownText(env.shown)}`, kind: "shown" };
     case "opened": {
       const p = env.opened;
-      return { time: p.Opened, who: p.Origin, text: oneLine(`${who(p.Requester)} opened ${p.Label || `port ${p.Remote}`} on :${p.Local}`), kind: "opened" };
+      return { time: p.Opened, who: serverName(p.Origin, machine), text: `${who(p.Requester)} opened ${isolated(agentText(p.Label)) || `port ${p.Remote}`} on :${p.Local}`, kind: "opened" };
     }
     case "approval":
       return { time: now, who: "nearhost", text: "A request is waiting for your answer", level: "warning", kind: "approval" };
