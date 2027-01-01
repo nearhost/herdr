@@ -20,12 +20,14 @@ import {
   settings, shared, theme, window,
 } from "herdr";
 import { findSocket, localCore, problemText } from "./api.js";
-import { chooseCore, deviceName, documentPath, machineLabel, onNetworkPage, pairRequest, parsePairInput } from "./remote.js";
+import { chooseCore, deviceName, machineLabel, onNetworkPage, pairRequest, parsePairInput } from "./remote.js";
 import { forget, loadSaved, withNearhostProgram } from "./saved.js";
 import { pairWith, remoteCore } from "./transport.js";
 import { forgetNotice, forgetPath, remoteFailure } from "./wire.js";
-import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted, who } from "./log.js";
-import { displayName, hostnameCommand, openCommand } from "./platform.js";
+import { LOG_KEEP, TAIL_LINES, counts, filterLines, logLine, restarted } from "./log.js";
+import { fileRows } from "./files.js";
+import { hostnameCommand, openCommand } from "./platform.js";
+import { summaryText } from "./text.js";
 
 const ICON = (name) => `mods/nearhost/icons/${name}.svg`;
 const SIDEBAR_ICON = "mods/workspace-chrome/sidebar.svg";
@@ -341,7 +343,7 @@ export default class Nearhost extends View {
 
   announce(env) {
     const a = (this.status?.approvals ?? []).find((x) => x.id === env.approval?.id);
-    notify({ title: "Nearhost needs you", body: a?.summary ?? "A request is waiting for your answer.", level: "warning" });
+    notify({ title: "Nearhost needs you", body: a?.summary ? summaryText(a.summary) : "A request is waiting for your answer.", level: "warning" });
     playSound("blocked");
   }
 
@@ -666,7 +668,7 @@ export default class Nearhost extends View {
         .child(svg(ICON("bell")).size(13)).child(title))
       .children(approvals.map((a, i) => v_flex().id(`nh-ap-${i}`).gap(10)
         .when(i > 0, (el) => el.pt(10).border_t(1).border_color(mix(t.chrome, t.blocked, 0.2)))
-        .child(div().text_size(12.5).line_height("18px").text_color(t.foreground).child(`${a.summary}.`))
+        .child(div().text_size(12.5).line_height("18px").text_color(t.foreground).child(`${summaryText(a.summary)}.`))
         .when(Boolean(a.url), (el) => el.child(h_flex()
           .child(this.button(t, `nh-ap-go-${i}`, "Answer", () => this.open(this.answerUrl(a.url)), { primary: true, icon: "external-link" }))))));
   }
@@ -832,29 +834,23 @@ export default class Nearhost extends View {
       .child(body);
   }
 
-  documents(t) {
-    const trees = (this.state.documents ?? []).filter((d) => !d.Hidden);
-    if (trees.length === 0) return null;
-    // A remote core would open a document on its own machine: open its reader here instead.
+  files(t) {
+    const files = fileRows(this.state);
+    if (files.length === 0) return null;
+    // A remote core would open it on its own machine: open its page here instead.
     const net = this.isRemote() ? this.networkUrl() : null;
-    const openTree = (d, cx) => {
-      if (!this.isRemote()) this.act(cx, `doc-${d.ID}`, "POST", `/v1/documents/${encodeURIComponent(d.ID)}/open`);
-      else if (net) this.open(net + documentPath(d));
+    const open = (f, cx) => {
+      if (!this.isRemote()) this.act(cx, f.key, "POST", f.open.path);
+      else if (net) this.open(net + f.page);
     };
-    const rows = trees.map((d) => {
-      const docs = [...(d.Docs ?? [])].sort((a, b) => (a.Opened < b.Opened ? 1 : -1));
-      const latest = docs[0];
-      const id = `nh-doc-${d.ID}`;
-      return h_flex().id(id).px(8).py(7).gap(8).items_start().rounded(7).flex_none()
-        .hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Open in the browser")
-        .on_click((_e, cx) => openTree(d, cx))
-        .child(div().pt(3).child(this.slot(svg(ICON("file-text")).size(12).text_color(t.dim))))
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().truncate().text_size(13).text_color(t.foreground).child(latest ? displayName(latest.Path) : displayName(d.Root)))
-          .child(div().truncate().text_size(11.5).text_color(t.dim)
-            .child(`${who(d.Requester)} on ${d.Server}${docs.length > 1 ? `, ${docs.length} documents` : ""}`)));
-    });
-    return v_flex().flex_none().child(this.heading(t, "Documents", trees.length)).child(this.list(rows));
+    const rows = files.map((f) => h_flex().id(`nh-${f.key}`).px(8).py(7).gap(8).items_start().rounded(7).flex_none()
+      .hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Open in the browser")
+      .on_click((_e, cx) => open(f, cx))
+      .child(div().pt(3).child(this.slot(svg(ICON(f.icon)).size(12).text_color(t.dim))))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().truncate().text_size(13).text_color(t.foreground).child(f.title))
+        .child(div().truncate().text_size(11.5).text_color(t.dim).child(f.detail))));
+    return v_flex().flex_none().child(this.heading(t, "Files", files.length)).child(this.list(rows));
   }
 
   // The log, docked at the bottom like a terminal: the newest lines, one event each, cut at the
@@ -927,14 +923,14 @@ export default class Nearhost extends View {
       ? div().mx(8).mt(4).px(12).py(10).rounded(9).bg(t.surface).text_size(12).line_height("18px").text_color(t.blocked).child(this.error)
       : null;
     if (!this.state) return withForm(v_flex().size_full()).when(Boolean(error), (el) => el.child(error));
-    const docs = this.documents(t);
+    const files = this.files(t);
     const lists = withForm(v_flex().id("nh-scroll").flex_1().min_h(0).pb(12).overflow_y_scrollbar().mode("hover"))
       .when(Boolean(error), (el) => el.child(error))
       .when(Boolean(this.waiting(t)), (el) => el.child(this.waiting(t)))
       .child(this.overview(t))
       .child(this.servers(t))
       .child(this.projects(t))
-      .when(Boolean(docs), (el) => el.child(docs));
+      .when(Boolean(files), (el) => el.child(files));
     return v_flex().size_full().min_h(0).child(lists).child(this.logDock(t));
   }
 

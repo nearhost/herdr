@@ -29,10 +29,15 @@ test("the remembered core wins while it answers", () => {
 test("an approval on the local page moves to the network page", () =>
   assert.equal(onNetworkPage("https://nearhost.lab.ecs.dev:6327", "https://nearhost.localhost:6327/approve/a1?x=1#y"),
     "https://nearhost.lab.ecs.dev:6327/approve/a1?x=1#y"));
-test("a tree opens its newest document in the reader", () =>
-  assert.equal(documentPath({ ID: "t 1", Root: "/r", Docs: [{ Path: "a.md", Opened: "2026-12-01T00:00:00Z" }, { Path: "docs/b c.md", Opened: "2026-12-02T00:00:00Z" }] }),
-    "/documents/t%201/docs/b%20c.md"));
-test("a tree with no documents gives the home page", () => assert.equal(documentPath({ ID: "t", Root: "/r", Docs: [] }), "/"));
+test("a tree opens its newest document in the reader, under /files where the core's app has it", () => {
+  const tree = { ID: "t 1", Root: "/r", Docs: [{ Path: "a.md", Opened: "2026-12-01T00:00:00Z" }, { Path: "docs/b c.md", Opened: "2026-12-02T00:00:00Z" }] };
+  assert.equal(documentPath(tree, true), "/files/d/t%201/docs/b%20c.md");
+  assert.equal(documentPath(tree, false), "/documents/t%201/docs/b%20c.md");
+});
+test("a tree with no documents gives the home page", () => {
+  assert.equal(documentPath({ ID: "t", Root: "/r", Docs: [] }, true), "/");
+  assert.equal(documentPath({ ID: "t", Root: "/r", Docs: null }, false), "/");
+});
 test("labels", () => { assert.equal(machineLabel("macos"), "This Mac"); assert.equal(machineLabel("linux"), "This computer"); });
 
 test("the device name falls back to Herdr without a host name", () => {

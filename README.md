@@ -8,7 +8,7 @@ address, which servers are connected, what your coding agents are waiting for yo
 what just happened, and you can start, stop, reconnect and open things from the panel.
 
 <p align="center">
-  <img src="screenshots/portrait-dark.png" width="760" alt="Herdr with the Nearhost panel on the left: a request waiting for an answer, the proxy, servers, projects, documents, and the log docked at the bottom">
+  <img src="screenshots/portrait-dark.png" width="760" alt="Herdr with the Nearhost panel on the left: a request waiting for an answer, the proxy, servers, projects, files, and the log docked at the bottom">
 </p>
 
 <p align="center">
@@ -70,11 +70,11 @@ The panel doesn't add itself to your layout, so the first time you have a choice
 
 | | |
 | --- | --- |
-| **Requests waiting for you** | When an agent asks Nearhost for a passthrough, a document or a new project, a card at the top says what it asks, and **Answer** opens Nearhost's page to reply. Herdr also shows a notification and plays its attention sound. |
+| **Requests waiting for you** | When an agent asks Nearhost for a passthrough, to show a document or media, or for a new project, a card at the top says what it asks, and **Answer** opens Nearhost's page to reply. Herdr also shows a notification and plays its attention sound. |
 | **The core** | The proxy's ports, the page's address (click to open it already signed in), whether Nearhost manages `/etc/hosts`, and which version runs and since when. When a newer release is out, the version row says so, and clicking it runs `nearhost update` in a new tab. |
 | **Servers** | Each server with its connection state. Hover a row to reconnect, connect or disconnect it. A server that isn't connected says why. |
 | **Projects** | Each project with its state and `.test` address. Click the address to open it, or hover the row to start or stop the project. A project in trouble shows Nearhost's message under it. |
-| **Documents** | The documents agents have opened through Nearhost, newest first, with who opened them and on which server. Hover a row to open it in the browser. |
+| **Files** | What agents have shown you through Nearhost, newest first: folders of documents, and collections of images, videos and sounds with how many files each has. Each row says which agent showed it and on which server. Click a row to open it in the browser. |
 | **Log** | Docked at the bottom like a terminal: the five newest events, one per line, with warnings and errors in colour and counted in its header. Click the header to open it to half the panel, where lines wrap and you can show only problems or only what agents did. |
 
 When Nearhost isn't running, the panel says so and offers **Start Nearhost** (`nearhost -d`)
@@ -102,7 +102,7 @@ version 0.19 or later.").
 
 With a local core and a paired one, the header shows **This Mac** (**This computer** on Linux and
 Windows) and the other machine's name, and the panel remembers your choice. If the core you chose
-doesn't answer, the panel uses the other. Opening a project, the page or a document from the remote
+doesn't answer, the panel uses the other. Opening a project, the page or something in Files from the remote
 view signs your browser in as the same device with a one-time link, so you don't pair twice.
 
 **What the panel keeps.** `~/.config/herdr-app/data/nearhost/remote.json` (under
@@ -180,12 +180,13 @@ Herdr asks you to know this before you add a mod. This one:
 ## Develop
 
 The panel is the folder `mods/nearhost`: plain JavaScript for Herdr's mod runtime, with the parts
-Node can test kept apart from the view: the log in `log.js`, and the remote core's logic and wire
-format in `remote.js` and `wire.js`. The repository is also the Go module
+Node can test kept apart from the view: the log in `log.js`, the Files list in `files.js`, how an
+agent's words are made safe to show in `text.js`, and the remote core's logic and wire format in
+`remote.js` and `wire.js`. The repository is also the Go module
 `github.com/nearhost/herdr`, which embeds that folder for `nearhost herdr install`.
 
 ```sh
-node --test test/          # the log, remote.js and wire.js
+node --test test/          # the parts kept apart from the view
 go test -p 4 ./...         # the Go module: every tracked file of the panel is embedded
 herdr-app check mods/nearhost
 ```

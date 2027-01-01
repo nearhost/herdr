@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { logLine, counts, filterLines, restarted, LOG_KEEP, TAIL_LINES } from "../mods/nearhost/log.js";
+import { logLine, counts, filterLines, restarted, who, LOG_KEEP, TAIL_LINES } from "../mods/nearhost/log.js";
 
 const event = (e) => ({ seq: 1, kind: "event", event: { Time: "2026-12-07T17:47:00Z", Project: "", Server: "", State: "", Message: "", ...e } });
 
@@ -34,6 +34,38 @@ test("shown and opened are agent activity", () => {
   const opened = logLine({ seq: 4, kind: "opened", opened: { Origin: "devbox", Requester: "codex", Label: "", Remote: 9229, Local: 9230, Opened: "2026-12-07T17:31:00Z" } }, null);
   assert.equal(opened.kind, "opened");
   assert.equal(opened.text, "Codex opened port 9229 on :9230");
+});
+
+const shownMedia = (doc, files, titled) =>
+  logLine({ seq: 3, kind: "shown", shown: { origin: "leto", requester: "claude-code", doc, media: { id: "C1", files, titled } } }, null);
+
+test("a shown collection has its title and how many files, and is agent activity", () => {
+  const l = shownMedia("Homepage hero options", 6, true);
+  assert.equal(l.text, "Claude Code opened Homepage hero options (6 files)");
+  assert.equal(l.who, "leto");
+  assert.deepEqual(filterLines([l], "agents"), [l]);
+  assert.equal(shownMedia("Logo", 1, true).text, "Claude Code opened Logo (1 file)");
+});
+
+test("a shown collection without a title has no count, as its name says it", () => {
+  assert.equal(shownMedia("hero-linen.jpg and 5 more", 6, false).text, "Claude Code opened hero-linen.jpg and 5 more");
+  assert.equal(shownMedia("hero-linen.jpg", 1, false).text, "Claude Code opened hero-linen.jpg");
+});
+
+test("what an agent wrote hides nothing in the log", () => {
+  assert.equal(shownMedia("a\u202eb\nc", 2, true).text, "Claude Code opened a<U+202E>b<U+000A>c (2 files)");
+  const doc = logLine({ seq: 3, kind: "shown", shown: { origin: "leto", requester: "my\u200btool", doc: "a\u202edm.md" } }, null);
+  assert.equal(doc.text, "my<U+200B>tool opened a<U+202E>dm.md");
+  const pass = logLine({ seq: 4, kind: "opened", opened: { Origin: "leto", Requester: "codex", Label: "a\u202eb", Remote: 1, Local: 2 } }, null);
+  assert.equal(pass.text, "Codex opened a<U+202E>b on :2");
+});
+
+test("the tool that asked goes by its name", () => {
+  assert.equal(who("claude-code"), "Claude Code");
+  assert.equal(who("agent"), "An agent");
+  assert.equal(who(""), "An agent");
+  assert.equal(who("my-tool"), "my-tool");
+  assert.equal(who("constructor"), "constructor");
 });
 
 test("reset, config and ended leave no line", () => {

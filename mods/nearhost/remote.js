@@ -69,13 +69,17 @@ export function onNetworkPage(pageOrigin, url) {
 // Each path segment encoded, the slashes kept. This matches the pwa's escapePath.
 const escapePath = (p) => p.split("/").map(encodeURIComponent).join("/");
 
-// The reader path for the tree's most recently opened document, as the pwa's readerHref
-// builds it; "/" for a tree with no documents.
-export function documentPath(tree) {
-  const docs = tree.Docs ?? [];
-  if (!docs.length) return "/";
-  const latest = docs.reduce((a, b) => (Date.parse(b.Opened) > Date.parse(a.Opened) ? b : a));
-  return `/documents/${encodeURIComponent(tree.ID)}/${escapePath(latest.Path)}`;
+// The tree's most recently opened document; undefined for a tree with none.
+export const newestDocument = (tree) => (tree.Docs ?? [])
+  .reduce((a, b) => (!a || Date.parse(b.Opened) > Date.parse(a.Opened) ? b : a), undefined);
+
+// The reader path for the tree's newest document, as the pwa's readerHref builds it; "/" for a
+// tree with no documents. `files` is whether the core's app has /files: an older one's reader is
+// under /documents.
+export function documentPath(tree, files) {
+  const latest = newestDocument(tree);
+  if (!latest) return "/";
+  return `${files ? "/files/d" : "/documents"}/${encodeURIComponent(tree.ID)}/${escapePath(latest.Path)}`;
 }
 
 // What the panel calls this computer.
